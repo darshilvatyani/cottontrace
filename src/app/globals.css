@@ -20,9 +20,9 @@
   --color-teal: #0f6b63;
   --color-teal-soft: #d4e8e5;
 
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
-  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-display: var(--font-fraunces), var(--font-devanagari), ui-serif, Georgia, serif;
+  --font-sans: var(--font-hanken), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), var(--font-devanagari), ui-monospace, monospace;
 
   --animate-marquee: marquee 38s linear infinite;
   --animate-float: float 7s ease-in-out infinite;
@@ -185,4 +185,9 @@ body {
 /* Grid children must be allowed to shrink below their content (horizontal scrollers inside) */
 .grid > * {
   min-width: 0;
+}
+
+/* Devanagari letters break apart under wide letter-spacing, so drop tracking in Hindi. */
+html:lang(hi) [class*="tracking-"] {
+  letter-spacing: normal;
 }

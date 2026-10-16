@@ -19,7 +19,9 @@ import {
   X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { orgLabel, roleLabel } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { LanguageToggle, useLocale, useT } from "./i18n-provider";
 import { Logo, OrgIcon } from "./stage-icon";
 
 type NavItem = { href: string; label: string; icon: typeof LayoutGrid; badge?: number };
@@ -32,7 +34,7 @@ export function AppShell({
   openAnomalies,
 }: {
   children: ReactNode;
-  user: { name: string; email: string; role: string; roleLabel: string; org: { name: string; type: string; typeLabel: string; code: string } };
+  user: { name: string; email: string; role: string; org: { name: string; type: string; code: string } };
   chain: { height: number; head: string };
   pendingIncoming: number;
   openAnomalies: number;
@@ -40,31 +42,33 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const t = useT();
+  const locale = useLocale();
 
   const groups: { title: string; items: NavItem[] }[] = [
     {
-      title: "Material",
+      title: t("nav.material"),
       items: [
-        { href: "/dashboard", label: "Overview", icon: LayoutGrid },
-        { href: "/lots", label: "Lots & Genealogy", icon: Tags },
-        { href: "/transfers", label: "Handoffs", icon: ArrowLeftRight, badge: pendingIncoming },
-        { href: "/map", label: "Supply Map", icon: Map },
+        { href: "/dashboard", label: t("nav.overview"), icon: LayoutGrid },
+        { href: "/lots", label: t("nav.lots"), icon: Tags },
+        { href: "/transfers", label: t("nav.handoffs"), icon: ArrowLeftRight, badge: pendingIncoming },
+        { href: "/map", label: t("nav.map"), icon: Map },
       ],
     },
     {
-      title: "Trust",
+      title: t("nav.trust"),
       items: [
-        { href: "/ledger", label: "Ledger Explorer", icon: Blocks },
-        { href: "/documents", label: "Documents", icon: FileText },
-        { href: "/iot", label: "IoT Sensors", icon: Cpu },
-        { href: "/insights", label: "AI Insights", icon: Sparkles, badge: ["AUDITOR", "ADMIN"].includes(user.role) ? openAnomalies : 0 },
+        { href: "/ledger", label: t("nav.ledger"), icon: Blocks },
+        { href: "/documents", label: t("nav.documents"), icon: FileText },
+        { href: "/iot", label: t("nav.iot"), icon: Cpu },
+        { href: "/insights", label: t("nav.insights"), icon: Sparkles, badge: ["AUDITOR", "ADMIN"].includes(user.role) ? openAnomalies : 0 },
       ],
     },
     {
-      title: "Consumers",
+      title: t("nav.consumers"),
       items: [
-        { href: "/passports", label: "Product Passports", icon: QrCode },
-        { href: "/network", label: "Network", icon: Network },
+        { href: "/passports", label: t("nav.passports"), icon: QrCode },
+        { href: "/network", label: t("nav.network"), icon: Network },
       ],
     },
   ];
@@ -85,7 +89,7 @@ export function AppShell({
             <div className="mt-1 font-mono text-[9px] uppercase tracking-[0.22em] text-paper/50">seed → cloth ledger</div>
           </div>
         </Link>
-        <button className="rounded-full p-2 hover:bg-white/10 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu">
+        <button className="rounded-full p-2 hover:bg-white/10 lg:hidden" onClick={() => setOpen(false)} aria-label={t("shell.closeMenu")}>
           <X size={18} />
         </button>
       </div>
@@ -97,7 +101,7 @@ export function AppShell({
           </span>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{user.org.name}</div>
-            <div className="font-mono text-[10px] uppercase tracking-wider text-paper/55">{user.org.typeLabel}</div>
+            <div className="font-mono text-[10px] uppercase tracking-wider text-paper/55">{orgLabel(user.org.type, locale)}</div>
           </div>
         </div>
       </div>
@@ -142,10 +146,15 @@ export function AppShell({
           </span>
         </div>
         <div className="mt-1 flex items-baseline justify-between">
-          <span className="font-display text-lg">Block #{chain.height}</span>
+          <span className="font-display text-lg">{t("shell.block", { n: chain.height })}</span>
           <span className="font-mono text-[10px] text-paper/45">{chain.head.slice(0, 8)}</span>
         </div>
       </Link>
+
+      <div className="mx-4 mb-3 flex items-center justify-between">
+        <span className="font-mono text-[9.5px] uppercase tracking-[0.24em] text-paper/40">{t("lang.label")}</span>
+        <LanguageToggle tone="dark" />
+      </div>
 
       <div className="flex items-center gap-3 border-t border-white/10 px-5 py-4">
         <div className="grid size-9 shrink-0 place-items-center rounded-full bg-madder font-display text-sm">
@@ -153,9 +162,9 @@ export function AppShell({
         </div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{user.name}</div>
-          <div className="truncate text-[11px] text-paper/55">{user.roleLabel}</div>
+          <div className="truncate text-[11px] text-paper/55">{roleLabel(user.role, locale)}</div>
         </div>
-        <button onClick={logout} className="rounded-full p-2 text-paper/60 hover:bg-white/10 hover:text-paper" title="Sign out">
+        <button onClick={logout} className="rounded-full p-2 text-paper/60 hover:bg-white/10 hover:text-paper" title={t("shell.signOut")} aria-label={t("shell.signOut")}>
           <LogOut size={17} />
         </button>
       </div>
@@ -175,14 +184,14 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-paper/85 px-4 py-3 backdrop-blur lg:hidden">
-          <button onClick={() => setOpen(true)} className="rounded-full p-2 hover:bg-paper-2" aria-label="Open menu">
+          <button onClick={() => setOpen(true)} className="rounded-full p-2 hover:bg-paper-2" aria-label={t("shell.openMenu")}>
             <Menu size={20} />
           </button>
           <Link href="/dashboard" className="flex items-center gap-2">
             <Logo size={26} />
             <span className="font-display text-lg">CottonTrace</span>
           </Link>
-          <span className="w-9" />
+          <LanguageToggle />
         </header>
         <main className="grain weave-light flex-1 px-4 py-8 md:px-8 lg:px-10 lg:py-10">
           <div className="mx-auto w-full max-w-[1280px]">{children}</div>

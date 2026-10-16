@@ -5,9 +5,11 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ArrowRight } from "lucide-react";
 import { completeOnboardingAction } from "@/app/actions/onboarding";
-import { Button, Input, Label, Select } from "@/components/ui";
+import { Button, Field, Input, Select } from "@/components/ui";
 import { OrgIcon } from "@/components/stage-icon";
+import { useLocale, useT } from "@/components/i18n-provider";
 import { ORG_TYPES, type OrgType } from "@/lib/domain";
+import { orgBlurb, orgLabel } from "@/lib/i18n";
 import { PLACES } from "@/lib/places";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +21,8 @@ export function OnboardingForm({ orgs }: { orgs: { id: string; name: string; typ
   const [place, setPlace] = useState("rajkot");
   const [orgId, setOrgId] = useState(orgs[0]?.id ?? "");
   const [pending, start] = useTransition();
+  const t = useT();
+  const locale = useLocale();
 
   function submit() {
     start(async () => {
@@ -27,7 +31,7 @@ export function OnboardingForm({ orgs }: { orgs: { id: string; name: string; typ
         toast.error(res.error);
         return;
       }
-      toast.success("Welcome to the network");
+      toast.success(t("onb.welcome"));
       router.push("/dashboard");
       router.refresh();
     });
@@ -38,7 +42,7 @@ export function OnboardingForm({ orgs }: { orgs: { id: string; name: string; typ
       <div className="inline-flex rounded-full border border-line bg-card p-1">
         {(["create", "join"] as const).map((m) => (
           <button key={m} onClick={() => setMode(m)} className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", mode === m ? "bg-ink text-paper" : "text-ink-2")}>
-            {m === "create" ? "Register a new organisation" : "Join an existing one"}
+            {m === "create" ? t("onb.create") : t("onb.join")}
           </button>
         ))}
       </div>
@@ -46,55 +50,52 @@ export function OnboardingForm({ orgs }: { orgs: { id: string; name: string; typ
       {mode === "create" ? (
         <div className="mt-8 space-y-8">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {(Object.keys(ORG_TYPES) as OrgType[]).map((t) => {
-              const d = ORG_TYPES[t];
-              const active = orgType === t;
+            {(Object.keys(ORG_TYPES) as OrgType[]).map((ot) => {
+              const d = ORG_TYPES[ot];
+              const active = orgType === ot;
               return (
                 <button
-                  key={t}
-                  onClick={() => setOrgType(t)}
+                  key={ot}
+                  onClick={() => setOrgType(ot)}
                   className={cn(
                     "rounded-2xl border p-4 text-left transition",
                     active ? "border-ink bg-ink text-paper shadow-lg" : "border-line bg-card hover:-translate-y-0.5 hover:border-ink-2",
                   )}
                 >
                   <span className={cn("grid size-10 place-items-center rounded-xl", active ? "bg-turmeric text-ink" : "bg-paper-2")} style={active ? undefined : { color: d.color }}>
-                    <OrgIcon type={t} size={20} />
+                    <OrgIcon type={ot} size={20} />
                   </span>
-                  <div className="mt-3 font-semibold">{d.label}</div>
-                  <div className={cn("mt-0.5 text-xs", active ? "text-paper/60" : "text-muted")}>{d.blurb}</div>
+                  <div className="mt-3 font-semibold">{orgLabel(ot, locale)}</div>
+                  <div className={cn("mt-0.5 text-xs", active ? "text-paper/60" : "text-muted")}>{orgBlurb(ot, locale)}</div>
                 </button>
               );
             })}
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <Label>Organisation name</Label>
-              <Input value={orgName} onChange={(e) => setOrgName(e.target.value)} placeholder="e.g. Saurashtra Organic Farms" />
-            </div>
-            <div>
-              <Label>Location</Label>
+            <Field label={t("onb.orgName")} help={t("onb.orgNameHelp")} helpLabel={t("common.help")}>
+              <Input value={orgName} onChange={(e) => setOrgName(e.target.value)} placeholder={t("onb.orgNamePh")} />
+            </Field>
+            <Field label={t("onb.location")} help={t("onb.locationHelp")} helpLabel={t("common.help")}>
               <Select value={place} onChange={(e) => setPlace(e.target.value)}>
                 {PLACES.map((p) => (
                   <option key={p.key} value={p.key}>{p.city}, {p.state}</option>
                 ))}
               </Select>
-            </div>
+            </Field>
           </div>
         </div>
       ) : (
-        <div className="mt-8 max-w-md">
-          <Label>Organisation</Label>
+        <Field className="mt-8 max-w-md" label={t("onb.organisation")} help={t("onb.organisationHelp")} helpLabel={t("common.help")}>
           <Select value={orgId} onChange={(e) => setOrgId(e.target.value)}>
             {orgs.map((o) => (
-              <option key={o.id} value={o.id}>{o.name} — {ORG_TYPES[o.type as OrgType]?.label} · {o.city}</option>
+              <option key={o.id} value={o.id}>{o.name} — {orgLabel(o.type, locale)} · {o.city}</option>
             ))}
           </Select>
-        </div>
+        </Field>
       )}
 
       <Button onClick={submit} disabled={pending || (mode === "create" && orgName.trim().length < 3)} className="mt-8 h-12 px-6">
-        {pending ? "Enrolling identity…" : "Enter the console"} <ArrowRight size={16} />
+        {pending ? t("onb.pending") : t("onb.submit")} <ArrowRight size={16} />
       </Button>
     </div>
   );

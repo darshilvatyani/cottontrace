@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Hanken_Grotesk, JetBrains_Mono } from "next/font/google";
+import { Fraunces, Hanken_Grotesk, JetBrains_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import { Toaster } from "sonner";
+import { LocaleProvider } from "@/components/i18n-provider";
+import { getLocale } from "@/lib/i18n-server";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -20,6 +22,12 @@ const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+// Hindi glyphs: the Latin fonts above have none, so the stacks fall through to this.
+const devanagari = Noto_Sans_Devanagari({
+  variable: "--font-devanagari",
+  subsets: ["devanagari"],
+});
+
 export const metadata: Metadata = {
   title: {
     default: "CottonTrace — Seed-to-Cloth Traceability",
@@ -33,11 +41,12 @@ export const viewport: Viewport = {
   themeColor: "#141b45",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await getLocale();
   return (
-    <html lang="en" className={`${fraunces.variable} ${hanken.variable} ${jetbrains.variable} h-full antialiased`}>
+    <html lang={locale} className={`${fraunces.variable} ${hanken.variable} ${jetbrains.variable} ${devanagari.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
-        {children}
+        <LocaleProvider locale={locale}>{children}</LocaleProvider>
         <Toaster
           position="bottom-right"
           toastOptions={{

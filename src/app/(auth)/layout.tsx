@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo, LotIcon } from "@/components/stage-icon";
+import { LanguageToggle } from "@/components/i18n-provider";
 import { LOT_ORDER } from "@/lib/domain";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -29,7 +30,12 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-paper/40">cotton-channel · permissioned · 10 organisations</div>
       </aside>
       <main className="grain flex items-center justify-center px-5 py-12 sm:px-10">
-        <div className="w-full max-w-[480px]">{children}</div>
+        <div className="w-full max-w-[480px]">
+          <div className="mb-6 flex justify-end">
+            <LanguageToggle />
+          </div>
+          {children}
+        </div>
       </main>
     </div>
   );

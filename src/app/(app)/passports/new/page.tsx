@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireMember } from "@/lib/session";
+import { getT } from "@/lib/i18n-server";
 import { getLineage } from "@/lib/trace";
 import { safeJson } from "@/lib/domain";
 import { Empty, PageHeader, ButtonLink } from "@/components/ui";
@@ -10,12 +11,13 @@ export const metadata = { title: "Issue passport" };
 
 export default async function NewPassportPage({ searchParams }: { searchParams: Promise<{ lot?: string }> }) {
   const user = await requireMember();
+  const { t } = await getT();
   const { lot: code } = await searchParams;
   if (!code) notFound();
   const lot = await prisma.lot.findUnique({ where: { code }, include: { passport: true, owner: true } });
   if (!lot || lot.type !== "GARMENT_BATCH") notFound();
   if (lot.ownerId !== user.organization.id)
-    return <Empty title="You don't own this batch" action={<ButtonLink href="/passports">Back</ButtonLink>}>Only the current owner can publish its passport.</Empty>;
+    return <Empty title={t("pp.notOwner")} action={<ButtonLink href="/passports">{t("pp.back")}</ButtonLink>}>{t("pp.notOwnerBody")}</Empty>;
 
   const { lots } = await getLineage(lot.id, "up");
   const dye = lots.find((l) => l.type === "DYED_FABRIC");
@@ -26,9 +28,11 @@ export default async function NewPassportPage({ searchParams }: { searchParams: 
 
   return (
     <div>
-      <PageHeader kicker={`PassportContract · publishPassport · ${lot.code}`} title={<>{p ? "Update" : "Issue"} the <em className="italic text-indigo">passport</em></>}>
-        Choose what the consumer sees. The journey, certifications and sustainability figures are pulled automatically from
-        the verified genealogy and cannot be edited here.
+      <PageHeader
+        kicker={t("pp.kicker", { code: lot.code })}
+        title={<>{p ? t("pp.titleUpdate") : t("pp.titleIssue")} <em className="italic text-indigo">{t("pp.titleEm")}</em> {p ? t("pp.titlePostUpdate") : t("pp.titlePostIssue")}</>}
+      >
+        {t("pp.intro")}
       </PageHeader>
       <PassportForm
         lotId={lot.id}

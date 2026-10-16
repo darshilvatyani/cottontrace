@@ -5,9 +5,12 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Check, X, ArrowRight } from "lucide-react";
 import { createLotAction } from "@/app/actions/lots";
-import { Button, Card, Input, Kicker, Label, Select } from "@/components/ui";
+import { Button, Card, Field, Input, Kicker, Select } from "@/components/ui";
 import { LotIcon } from "@/components/stage-icon";
+import { InfoTip } from "@/components/info-tip";
+import { useLocale, useT } from "@/components/i18n-provider";
 import { LOT_TYPES, type FieldDef, type LotType } from "@/lib/domain";
+import { fieldText, lotHelp, lotLabel, lotPlural, optionLabel, placeholderText, unitLabel, type TFunc } from "@/lib/i18n";
 import { cn, fmt } from "@/lib/utils";
 
 type InputLot = { id: string; code: string; type: string; name: string; available: number; unit: string; kgPerUnit: number };
@@ -26,6 +29,8 @@ export function NewLotForm({
   preselect?: string;
 }) {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
   const [type, setType] = useState<LotType>(initialType);
   const def = LOT_TYPES[type];
   const [name, setName] = useState("");
@@ -48,19 +53,21 @@ export function NewLotForm({
 
   const checks = (() => {
     const list: { label: string; ok: boolean }[] = [
-      { label: "Organisation authorised for this lot type", ok: true },
-      { label: "Quantity greater than zero", ok: qty > 0 },
-      { label: "Name provided", ok: name.trim().length >= 2 },
-      ...def.attributes.filter((a) => a.required).map((a) => ({ label: `${a.label} provided`, ok: attrs[a.key] !== undefined && attrs[a.key] !== "" })),
+      { label: t("form.checkAuth"), ok: true },
+      { label: t("form.checkQty"), ok: qty > 0 },
+      { label: t("form.checkName"), ok: name.trim().length >= 2 },
+      ...def.attributes
+        .filter((a) => a.required)
+        .map((a) => ({ label: t("form.checkAttr", { label: fieldText(a.key, a.label, locale).label }), ok: attrs[a.key] !== undefined && attrs[a.key] !== "" })),
     ];
     if (def.inputs.length) {
-      list.push({ label: "At least one input lot selected", ok: selected.length > 0 });
+      list.push({ label: t("form.checkInput"), ok: selected.length > 0 });
       list.push({
-        label: "Draws within available quantities",
+        label: t("form.checkAvailable"),
         ok: selected.length > 0 && selected.every((i) => Number(picked[i.id]) > 0 && Number(picked[i.id]) <= i.available + 1e-6),
       });
     }
-    if (def.maxYield) list.push({ label: `Mass balance ≤ ${Math.round(def.maxYield * 100)}% of input`, ok: inputMass > 0 && ratio <= def.maxYield });
+    if (def.maxYield) list.push({ label: t("form.checkMass", { pct: Math.round(def.maxYield * 100) }), ok: inputMass > 0 && ratio <= def.maxYield });
     return list;
   })();
 
@@ -83,10 +90,10 @@ export function NewLotForm({
         inputs: selected.map((i) => ({ lotId: i.id, quantity: Number(picked[i.id]) })),
       });
       if (!res.ok) {
-        toast.error(res.rejected ? "Transaction rejected by smart contract" : "Could not create lot", { description: res.error });
+        toast.error(res.rejected ? t("form.rejected") : t("form.failed"), { description: res.error });
         return;
       }
-      toast.success(`${res.data.code} sealed in block #${res.data.blockNumber}`, { description: `tx ${res.data.txHash.slice(0, 16)}…` });
+      toast.success(t("form.sealed", { code: res.data.code, n: res.data.blockNumber }), { description: `tx ${res.data.txHash.slice(0, 16)}…` });
       router.push(`/lots/${res.data.code}`);
     });
   }
@@ -94,25 +101,34 @@ export function NewLotForm({
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
       <div className="space-y-6">
-        {types.length > 1 && (
-          <div className="flex flex-wrap gap-2">
-            {types.map((t) => (
-              <button
-                key={t}
-                onClick={() => switchType(t)}
-                className={cn("flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition", t === type ? "border-ink bg-ink text-paper" : "border-line bg-card text-ink-2 hover:border-ink-2")}
-              >
-                <LotIcon type={t} size={17} style={{ color: t === type ? "#d6a021" : LOT_TYPES[t].color }} /> {LOT_TYPES[t].label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div>
+          {types.length > 1 && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {types.map((lt) => (
+                <button
+                  key={lt}
+                  onClick={() => switchType(lt)}
+                  title={lotHelp(lt, locale)}
+                  className={cn("flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition", lt === type ? "border-ink bg-ink text-paper" : "border-line bg-card text-ink-2 hover:border-ink-2")}
+                >
+                  <LotIcon type={lt} size={17} style={{ color: lt === type ? "#d6a021" : LOT_TYPES[lt].color }} /> {lotLabel(lt, locale)}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="flex items-start gap-2 rounded-xl bg-indigo-soft/50 px-3.5 py-2.5 text-sm text-ink-2">
+            <span className="mt-0.5 shrink-0" style={{ color: def.color }}><LotIcon type={type} size={16} /></span>
+            <span><strong className="font-semibold text-ink">{lotLabel(type, locale)}:</strong> {lotHelp(type, locale)}</span>
+          </p>
+        </div>
 
         {def.inputs.length > 0 && (
           <Card className="overflow-hidden">
             <div className="border-b border-line/70 px-5 py-4">
-              <Kicker>Step 1 · Source material</Kicker>
-              <h3 className="font-display text-lg">Which lots are being transformed?</h3>
+              <Kicker>{t("form.step1")}</Kicker>
+              <h3 className="relative flex items-center gap-2 font-display text-lg">
+                {t("form.step1Title")} <InfoTip text={t("form.step1Help")} label={t("common.help")} side="bottom" anchor="parent" />
+              </h3>
             </div>
             {eligible.length ? (
               <div className="divide-y divide-line/60">
@@ -128,7 +144,7 @@ export function NewLotForm({
                           return n;
                         })}
                         className={cn("grid size-6 place-items-center rounded-md border-2 transition", on ? "border-indigo bg-indigo text-paper" : "border-line bg-card")}
-                        aria-label={`Select ${i.code}`}
+                        aria-label={t("form.selectLot", { code: i.code })}
                       >
                         {on && <Check size={14} strokeWidth={3} />}
                       </button>
@@ -138,7 +154,7 @@ export function NewLotForm({
                         <div className="truncate text-xs text-muted">{i.name}</div>
                       </div>
                       <div className="text-right text-xs text-muted">
-                        available<br /><span className="font-mono text-sm text-ink">{fmt(i.available, 1)} {i.unit}</span>
+                        {t("form.available")}<br /><span className="font-mono text-sm text-ink">{fmt(i.available, 1)} {i.unit}</span>
                       </div>
                       {on && (
                         <div className="flex w-36 items-center gap-1.5">
@@ -152,8 +168,8 @@ export function NewLotForm({
               </div>
             ) : (
               <div className="px-5 py-8 text-sm text-muted">
-                You don&apos;t hold any active {def.inputs.map((t) => LOT_TYPES[t].plural.toLowerCase()).join(" or ")}.{" "}
-                {def.inputs.includes("SEED_LOT") ? "Register a seed lot first." : "Accept an incoming handoff first."}
+                {t("form.noInputs", { types: def.inputs.map((it) => lotPlural(it, locale).toLowerCase()).join(" / ") })}{" "}
+                {def.inputs.includes("SEED_LOT") ? t("form.seedFirst") : t("form.acceptFirst")}
               </div>
             )}
           </Card>
@@ -161,34 +177,35 @@ export function NewLotForm({
 
         <Card>
           <div className="border-b border-line/70 px-5 py-4">
-            <Kicker>{def.inputs.length ? "Step 2 · " : ""}Output identity</Kicker>
-            <h3 className="font-display text-lg">Describe the new {def.label.toLowerCase()}</h3>
+            <Kicker>{def.inputs.length ? t("form.step2") : ""}{t("form.output")}</Kicker>
+            <h3 className="font-display text-lg">{t("form.describe", { type: locale === "hi" ? lotLabel(type, locale) : lotLabel(type, locale).toLowerCase() })}</h3>
           </div>
           <div className="grid gap-4 p-5 md:grid-cols-2">
-            <div className="md:col-span-2">
-              <Label>Lot name</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`e.g. ${placeholderName(type)}`} />
-            </div>
-            <div>
-              <Label hint={def.unit}>Quantity</Label>
+            <Field className="md:col-span-2" label={t("form.lotName")} help={t("form.lotNameHelp")} helpLabel={t("common.help")}>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("common.example", { x: placeholderName(type) })} />
+            </Field>
+            <Field
+              label={t("form.quantity")}
+              hint={t(`unit.${def.unit}`)}
+              help={t("form.quantityHelp", { unit: t(`unit.${def.unit}`) })}
+              helpLabel={t("common.help")}
+            >
               <Input type="number" step="any" min={0} value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" className="font-mono" />
-            </div>
+            </Field>
             {def.org === "FARM" && (
               <>
-                <div>
-                  <Label>Season</Label>
+                <Field label={t("form.season")} help={t("form.seasonHelp")} helpLabel={t("common.help")}>
                   <Input value={season} onChange={(e) => setSeason(e.target.value)} />
-                </div>
+                </Field>
                 {fields.length > 0 && (
-                  <div className="md:col-span-2">
-                    <Label>Field</Label>
+                  <Field className="md:col-span-2" label={t("form.field")} help={t("form.fieldHelp")} helpLabel={t("common.help")}>
                     <Select value={fieldId} onChange={(e) => setFieldId(e.target.value)}>
-                      <option value="">— none —</option>
+                      <option value="">{t("common.none")}</option>
                       {fields.map((f) => (
                         <option key={f.id} value={f.id}>{f.label}</option>
                       ))}
                     </Select>
-                  </div>
+                  </Field>
                 )}
               </>
             )}
@@ -202,15 +219,15 @@ export function NewLotForm({
       <div className="xl:sticky xl:top-8 xl:self-start">
         <Card className="overflow-hidden">
           <div className="weave px-5 py-4 text-paper">
-            <Kicker className="text-paper/60">Transaction preview</Kicker>
+            <Kicker className="text-paper/60">{t("form.preview")}</Kicker>
             <div className="mt-1 font-display text-xl">LotContract.createLot()</div>
           </div>
           <div className="p-5">
             {def.maxYield ? (
-              <YieldGauge ratio={ratio} expected={def.expectedYield!} cap={def.maxYield} inputMass={inputMass} outputMass={outputMass} />
+              <YieldGauge t={t} ratio={ratio} expected={def.expectedYield!} cap={def.maxYield} inputMass={inputMass} outputMass={outputMass} />
             ) : (
               <div className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">
-                {type === "SEED_LOT" ? "Seed lots are the root of the genealogy — no inputs required." : "Harvest quantities are screened by the AI layer against field productivity (kg/ha)."}
+                {type === "SEED_LOT" ? t("form.seedRoot") : t("form.harvestNote")}
               </div>
             )}
             <ul className="mt-5 space-y-2">
@@ -224,9 +241,9 @@ export function NewLotForm({
               ))}
             </ul>
             <Button onClick={submit} disabled={pending} className="mt-6 h-11 w-full">
-              {pending ? "Endorsing & ordering…" : "Sign & submit transaction"} <ArrowRight size={15} />
+              {pending ? t("form.submitting") : t("form.submit")} <ArrowRight size={15} />
             </Button>
-            <p className="mt-3 text-center text-[11px] text-muted">Failing checks are enforced on-chain too — a rejected invocation is logged in the ledger.</p>
+            <p className="mt-3 text-center text-[11px] text-muted">{t("form.enforced")}</p>
           </div>
         </Card>
       </div>
@@ -248,21 +265,31 @@ function placeholderName(t: LotType) {
 }
 
 function AttrField({ def, value, onChange }: { def: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
+  const t = useT();
+  const locale = useLocale();
+  const text = fieldText(def.key, def.label, locale);
   if (def.type === "boolean")
     return (
-      <label className="flex cursor-pointer items-center justify-between rounded-xl border border-line bg-paper/60 px-3 py-2.5 md:self-end">
-        <span className="text-sm font-semibold text-ink-2">{def.label}</span>
-        <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[#25337a]" />
-      </label>
+      <div className="group/field relative flex items-center justify-between gap-2 rounded-xl border border-line bg-paper/60 px-3 py-2.5 md:self-end">
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-2">
+          <label htmlFor={`attr-${def.key}`} className="cursor-pointer">{text.label}</label>
+          {text.help && <InfoTip text={text.help} label={t("common.help")} anchor="parent" />}
+        </span>
+        <input id={`attr-${def.key}`} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} className="size-4 cursor-pointer accent-[#25337a]" />
+      </div>
     );
   return (
-    <div>
-      <Label hint={def.unit}>{def.label}{def.required && <span className="text-madder"> *</span>}</Label>
+    <Field
+      label={<>{text.label}{def.required && <span className="text-madder"> *</span>}</>}
+      hint={unitLabel(def.unit, locale)}
+      help={text.help || undefined}
+      helpLabel={t("common.help")}
+    >
       {def.type === "select" ? (
         <Select value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Select…</option>
+          <option value="">{t("common.select")}</option>
           {def.options!.map((o) => (
-            <option key={o}>{o}</option>
+            <option key={o} value={o}>{optionLabel(o, locale)}</option>
           ))}
         </Select>
       ) : def.type === "color" ? (
@@ -276,14 +303,14 @@ function AttrField({ def, value, onChange }: { def: FieldDef; value: unknown; on
           step="any"
           value={(value as string | number) ?? ""}
           onChange={(e) => onChange(def.type === "number" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value)}
-          placeholder={def.placeholder}
+          placeholder={placeholderText(def.placeholder, locale)}
         />
       )}
-    </div>
+    </Field>
   );
 }
 
-function YieldGauge({ ratio, expected, cap, inputMass, outputMass }: { ratio: number; expected: number; cap: number; inputMass: number; outputMass: number }) {
+function YieldGauge({ t, ratio, expected, cap, inputMass, outputMass }: { t: TFunc; ratio: number; expected: number; cap: number; inputMass: number; outputMass: number }) {
   const max = cap * 1.35;
   const angle = (v: number) => Math.PI * (1 - Math.min(v, max) / max);
   const pt = (v: number, r: number) => [100 + r * Math.cos(angle(v)), 100 - r * Math.sin(angle(v))];
@@ -297,12 +324,15 @@ function YieldGauge({ ratio, expected, cap, inputMass, outputMass }: { ratio: nu
   const [ex, ey] = pt(expected, 86);
   return (
     <div>
+      <div className="relative flex justify-end">
+        <InfoTip text={t("gauge.help")} label={t("common.help")} side="bottom" anchor="parent" />
+      </div>
       <svg viewBox="0 0 200 116" className="w-full">
         <path d={arc(0, cap, 78)} stroke="#e1e8d3" strokeWidth="14" fill="none" />
         <path d={arc(cap, max, 78)} stroke="#f4dcd3" strokeWidth="14" fill="none" />
         {ratio > 0 && <path d={arc(0, Math.min(ratio, max), 78)} stroke={over ? "#b0412a" : "#56733a"} strokeWidth="14" fill="none" strokeLinecap="round" />}
         <line x1={ex} y1={ey} x2={pt(expected, 70)[0]} y2={pt(expected, 70)[1]} stroke="#1c1a16" strokeWidth="2" />
-        <text x={ex} y={ey - 4} textAnchor="middle" className="fill-ink-2 font-mono text-[8px]">exp {Math.round(expected * 100)}%</text>
+        <text x={ex} y={ey - 4} textAnchor="middle" className="fill-ink-2 font-mono text-[8px]">{t("gauge.expected", { pct: Math.round(expected * 100) })}</text>
         <line x1="100" y1="100" x2={nx} y2={ny} stroke="#1c1a16" strokeWidth="2.5" strokeLinecap="round" />
         <circle cx="100" cy="100" r="5" fill="#1c1a16" />
         <text x="100" y="86" textAnchor="middle" className={cn("font-display text-[22px]", over ? "fill-madder" : "fill-ink")}>
@@ -311,15 +341,15 @@ function YieldGauge({ ratio, expected, cap, inputMass, outputMass }: { ratio: nu
       </svg>
       <div className="mt-1 grid grid-cols-2 gap-2 text-center">
         <div className="rounded-lg bg-paper-2 py-2">
-          <div className="font-mono text-[10px] uppercase text-muted">input</div>
+          <div className="font-mono text-[10px] uppercase text-muted">{t("gauge.input")}</div>
           <div className="font-mono text-sm font-bold">{fmt(inputMass, 1)} kg</div>
         </div>
         <div className="rounded-lg bg-paper-2 py-2">
-          <div className="font-mono text-[10px] uppercase text-muted">output</div>
+          <div className="font-mono text-[10px] uppercase text-muted">{t("gauge.output")}</div>
           <div className="font-mono text-sm font-bold">{fmt(outputMass, 1)} kg</div>
         </div>
       </div>
-      <div className="mt-2 text-center text-xs text-muted">Hard cap {Math.round(cap * 100)}% — anything above is rejected on-chain.</div>
+      <div className="mt-2 text-center text-xs text-muted">{t("gauge.cap", { pct: Math.round(cap * 100) })}</div>
     </div>
   );
 }

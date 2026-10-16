@@ -6,20 +6,22 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
-import { Button, Input, Label, Kicker } from "@/components/ui";
+import { Button, Field, Input, Kicker } from "@/components/ui";
 import { OrgIcon, Logo } from "@/components/stage-icon";
+import { useLocale, useT } from "@/components/i18n-provider";
+import { roleLabel } from "@/lib/i18n";
 
 const DEMO = [
-  { email: "farmer@cottontrace.dev", role: "Farmer", org: "Shivam Organic Farm", type: "FARM" },
-  { email: "gin@cottontrace.dev", role: "Ginner", org: "Kadi Ginning", type: "GIN" },
-  { email: "spinner@cottontrace.dev", role: "Spinner", org: "Kovai Spinning", type: "SPINNING_MILL" },
-  { email: "weaver@cottontrace.dev", role: "Knitter", org: "Noyyal Knit", type: "WEAVING_UNIT" },
-  { email: "dyer@cottontrace.dev", role: "Dyer", org: "Bhavani Dye House", type: "DYEING_UNIT" },
-  { email: "factory@cottontrace.dev", role: "Manufacturer", org: "Garden City Apparel", type: "GARMENT_FACTORY" },
-  { email: "brand@cottontrace.dev", role: "Brand", org: "Kapas & Co.", type: "BRAND" },
-  { email: "auditor@cottontrace.dev", role: "Auditor", org: "IndiCert", type: "AUDITOR" },
-  { email: "farmer2@cottontrace.dev", role: "Farmer B", org: "Vidarbha Growers", type: "FARM" },
-  { email: "admin@cottontrace.dev", role: "Admin", org: "Consortium", type: "AUDITOR" },
+  { email: "farmer@cottontrace.dev", role: "FARMER", org: "Shivam Organic Farm", type: "FARM" },
+  { email: "gin@cottontrace.dev", role: "GINNER", org: "Kadi Ginning", type: "GIN" },
+  { email: "spinner@cottontrace.dev", role: "SPINNER", org: "Kovai Spinning", type: "SPINNING_MILL" },
+  { email: "weaver@cottontrace.dev", role: "WEAVER", org: "Noyyal Knit", type: "WEAVING_UNIT" },
+  { email: "dyer@cottontrace.dev", role: "DYER", org: "Bhavani Dye House", type: "DYEING_UNIT" },
+  { email: "factory@cottontrace.dev", role: "MANUFACTURER", org: "Garden City Apparel", type: "GARMENT_FACTORY" },
+  { email: "brand@cottontrace.dev", role: "BRAND", org: "Kapas & Co.", type: "BRAND" },
+  { email: "auditor@cottontrace.dev", role: "AUDITOR", org: "IndiCert", type: "AUDITOR" },
+  { email: "farmer2@cottontrace.dev", role: "FARMER", suffix: " B", org: "Vidarbha Growers", type: "FARM" },
+  { email: "admin@cottontrace.dev", role: "ADMIN", org: "Consortium", type: "AUDITOR" },
 ];
 
 export function SignInForm({ next }: { next: string }) {
@@ -27,12 +29,14 @@ export function SignInForm({ next }: { next: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const t = useT();
+  const locale = useLocale();
 
   async function login(e: string, p: string) {
     setBusy(e);
     const { error } = await signIn.email({ email: e, password: p });
     setBusy(null);
-    if (error) return toast.error(error.message ?? "Could not sign in");
+    if (error) return toast.error(error.message ?? t("auth.signInFailed"));
     router.push(next);
     router.refresh();
   }
@@ -42,10 +46,10 @@ export function SignInForm({ next }: { next: string }) {
       <Link href="/" className="mb-10 flex items-center gap-2 lg:hidden">
         <Logo size={30} /> <span className="font-display text-xl">CottonTrace</span>
       </Link>
-      <Kicker>Welcome back</Kicker>
-      <h1 className="mt-2 font-display text-5xl tracking-tight">Sign in</h1>
+      <Kicker>{t("auth.welcome")}</Kicker>
+      <h1 className="mt-2 font-display text-5xl tracking-tight">{t("auth.signIn")}</h1>
       <p className="mt-2 text-ink-2">
-        New to the network? <Link href="/sign-up" className="font-semibold text-indigo underline-offset-4 hover:underline">Create an account</Link>
+        {t("auth.newHere")} <Link href="/sign-up" className="font-semibold text-indigo underline-offset-4 hover:underline">{t("auth.createAccount")}</Link>
       </p>
 
       <form
@@ -55,22 +59,20 @@ export function SignInForm({ next }: { next: string }) {
           login(email, password);
         }}
       >
-        <div>
-          <Label>Email</Label>
+        <Field label={t("auth.email")} help={t("auth.emailHelp")} helpLabel={t("common.help")}>
           <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoComplete="email" />
-        </div>
-        <div>
-          <Label>Password</Label>
+        </Field>
+        <Field label={t("auth.password")} help={t("auth.passwordHelp")} helpLabel={t("common.help")}>
           <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
-        </div>
+        </Field>
         <Button type="submit" className="h-11 w-full" disabled={!!busy}>
-          {busy === email ? "Signing in…" : "Sign in"} <ArrowRight size={15} />
+          {busy === email ? t("auth.signingIn") : t("auth.signIn")} <ArrowRight size={15} />
         </Button>
       </form>
 
       <div className="my-8 flex items-center gap-3 text-xs text-muted">
         <span className="h-px flex-1 border-t border-dashed border-line" />
-        or step into a demo role · password <code className="font-mono">cotton123</code>
+        {t("auth.demo")} <code className="font-mono">cotton123</code>
         <span className="h-px flex-1 border-t border-dashed border-line" />
       </div>
 
@@ -86,7 +88,7 @@ export function SignInForm({ next }: { next: string }) {
               <OrgIcon type={d.type} size={18} />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-semibold">{busy === d.email ? "Signing in…" : d.role}</span>
+              <span className="block text-sm font-semibold">{busy === d.email ? t("auth.signingIn") : `${roleLabel(d.role, locale)}${d.suffix ?? ""}`}</span>
               <span className="block truncate text-[11px] text-muted">{d.org}</span>
             </span>
           </button>

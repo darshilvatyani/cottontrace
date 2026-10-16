@@ -1,7 +1,6 @@
 import { AppShell } from "@/components/app-shell";
 import { prisma } from "@/lib/prisma";
 import { requireMember } from "@/lib/session";
-import { ORG_TYPES, ROLE_LABEL, type OrgType, type Role } from "@/lib/domain";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireMember();
@@ -17,11 +16,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         name: user.name,
         email: user.email,
         role: user.role,
-        roleLabel: ROLE_LABEL[user.role as Role] ?? user.role,
         org: {
           name: user.organization.name,
           type: user.organization.type,
-          typeLabel: ORG_TYPES[user.organization.type as OrgType]?.label ?? user.organization.type,
           code: user.organization.code,
         },
       }}

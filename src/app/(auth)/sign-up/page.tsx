@@ -6,50 +6,46 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight } from "lucide-react";
 import { signUp } from "@/lib/auth-client";
-import { Button, Input, Label, Kicker } from "@/components/ui";
+import { Button, Field, Input, Kicker } from "@/components/ui";
+import { useT } from "@/components/i18n-provider";
 
 export default function SignUpPage() {
   const router = useRouter();
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [busy, setBusy] = useState(false);
+  const t = useT();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     const { error } = await signUp.email(form);
     setBusy(false);
-    if (error) return toast.error(error.message ?? "Could not create account");
+    if (error) return toast.error(error.message ?? t("auth.createFailed"));
     router.push("/onboarding");
     router.refresh();
   }
 
   return (
     <div>
-      <Kicker>Join the cotton-channel</Kicker>
-      <h1 className="mt-2 font-display text-5xl tracking-tight">Create account</h1>
+      <Kicker>{t("auth.joinKicker")}</Kicker>
+      <h1 className="mt-2 font-display text-5xl tracking-tight">{t("auth.createTitle")}</h1>
       <p className="mt-2 text-ink-2">
-        Already a member? <Link href="/sign-in" className="font-semibold text-indigo underline-offset-4 hover:underline">Sign in</Link>
+        {t("auth.haveAccount")} <Link href="/sign-in" className="font-semibold text-indigo underline-offset-4 hover:underline">{t("auth.signIn")}</Link>
       </p>
       <form onSubmit={submit} className="mt-8 space-y-4">
-        <div>
-          <Label>Full name</Label>
+        <Field label={t("auth.fullName")} help={t("auth.fullNameHelp")} helpLabel={t("common.help")}>
           <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ramesh Patel" />
-        </div>
-        <div>
-          <Label>Work email</Label>
+        </Field>
+        <Field label={t("auth.workEmail")} help={t("auth.workEmailHelp")} helpLabel={t("common.help")}>
           <Input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@farm.in" />
-        </div>
-        <div>
-          <Label hint="min. 8 characters">Password</Label>
+        </Field>
+        <Field label={t("auth.password")} hint={t("auth.passwordMin")} help={t("auth.newPasswordHelp")} helpLabel={t("common.help")}>
           <Input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-        </div>
+        </Field>
         <Button type="submit" className="h-11 w-full" disabled={busy}>
-          {busy ? "Creating…" : "Continue"} <ArrowRight size={15} />
+          {busy ? t("auth.creating") : t("auth.continue")} <ArrowRight size={15} />
         </Button>
-        <p className="text-xs leading-relaxed text-muted">
-          Next you&apos;ll register or join an organisation. Your organisation type determines your role and which
-          smart-contract functions you may invoke.
-        </p>
+        <p className="text-xs leading-relaxed text-muted">{t("auth.nextStep")}</p>
       </form>
     </div>
   );

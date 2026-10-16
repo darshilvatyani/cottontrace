@@ -8,9 +8,11 @@ import { ArrowLeftRight, BadgeCheck, FilePlus2, NotebookPen, QrCode, Shuffle } f
 import { certifyLotAction, recordEventAction } from "@/app/actions/lots";
 import { createTransferAction } from "@/app/actions/transfers";
 import { uploadDocumentAction } from "@/app/actions/documents";
-import { Button, Input, Label, Select, Textarea } from "@/components/ui";
+import { Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { Modal } from "@/components/modal";
-import { DOC_KINDS, EVENT_LABEL, LOT_TYPES, type LotType } from "@/lib/domain";
+import { useLocale, useT } from "@/components/i18n-provider";
+import { DOC_KINDS, EVENT_LABEL, type LotType } from "@/lib/domain";
+import { docKindLabel, eventLabel, lotLabel } from "@/lib/i18n";
 
 type Props = {
   lot: { id: string; code: string; type: string; status: string; available: number; unit: string };
@@ -30,13 +32,17 @@ export function LotActions(p: Props) {
   const router = useRouter();
   const [open, setOpen] = useState<null | "transfer" | "event" | "doc" | "certify">(null);
   const [pending, start] = useTransition();
+  const t = useT();
+  const locale = useLocale();
+  const help = t("common.help");
+  const unit = p.lot.unit === "kg" || p.lot.unit === "pcs" ? t(`unit.${p.lot.unit}`) : p.lot.unit;
 
   const done = (res: Result, msg: string) => {
     if (!res.ok) {
-      toast.error(res.rejected ? "Rejected by smart contract" : "Action failed", { description: res.error });
+      toast.error(res.rejected ? t("common.rejected") : t("common.failed"), { description: res.error });
       return;
     }
-    toast.success(msg, { description: res.data.blockNumber != null ? `Sealed in block #${res.data.blockNumber}` : undefined });
+    toast.success(msg, { description: res.data.blockNumber != null ? t("common.sealedIn", { n: res.data.blockNumber }) : undefined });
     setOpen(null);
     router.refresh();
   };
@@ -48,145 +54,144 @@ export function LotActions(p: Props) {
     <div className="flex flex-wrap gap-2">
       {p.canOwn &&
         active &&
-        p.nextTypes.map((t) => (
-          <Link key={t} href={`/lots/new?type=${t}&from=${p.lot.id}`} className="inline-flex h-10 items-center gap-2 rounded-full bg-indigo px-4 text-sm font-semibold text-paper shadow-[0_2px_0_0_#141b45] hover:bg-indigo-deep">
-            <Shuffle size={15} /> Transform → {LOT_TYPES[t].label}
+        p.nextTypes.map((nt) => (
+          <Link
+            key={nt}
+            href={`/lots/new?type=${nt}&from=${p.lot.id}`}
+            title={t("act.transformHelp")}
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-indigo px-4 text-sm font-semibold text-paper shadow-[0_2px_0_0_#141b45] hover:bg-indigo-deep"
+          >
+            <Shuffle size={15} /> {t("act.transform", { type: lotLabel(nt, locale) })}
           </Link>
         ))}
       {p.canOwn && (
-        <button className={btn} disabled={!active || !p.receivers.length} onClick={() => setOpen("transfer")}>
-          <ArrowLeftRight size={15} /> Hand off
+        <button className={btn} title={t("act.handoffHelp")} disabled={!active || !p.receivers.length} onClick={() => setOpen("transfer")}>
+          <ArrowLeftRight size={15} /> {t("act.handoff")}
         </button>
       )}
       {p.canOwn && p.events.length > 0 && (
-        <button className={btn} onClick={() => setOpen("event")}>
-          <NotebookPen size={15} /> Record event
+        <button className={btn} title={t("act.eventHelp")} onClick={() => setOpen("event")}>
+          <NotebookPen size={15} /> {t("act.event")}
         </button>
       )}
       {p.canAttach && (
-        <button className={btn} onClick={() => setOpen("doc")}>
-          <FilePlus2 size={15} /> Attach document
+        <button className={btn} title={t("act.docHelp")} onClick={() => setOpen("doc")}>
+          <FilePlus2 size={15} /> {t("act.doc")}
         </button>
       )}
       {p.canCertify && (
-        <button className={btn} onClick={() => setOpen("certify")}>
-          <BadgeCheck size={15} /> Certify
+        <button className={btn} title={t("act.certifyHelp")} onClick={() => setOpen("certify")}>
+          <BadgeCheck size={15} /> {t("act.certify")}
         </button>
       )}
       {p.canPassport && (
-        <Link href={`/passports/new?lot=${p.lot.code}`} className="inline-flex h-10 items-center gap-2 rounded-full bg-turmeric px-4 text-sm font-semibold text-ink shadow-[0_2px_0_0_#9b7412]">
-          <QrCode size={15} /> {p.hasPassport ? "Update passport" : "Issue passport"}
+        <Link
+          href={`/passports/new?lot=${p.lot.code}`}
+          title={t("act.passportHelp")}
+          className="inline-flex h-10 items-center gap-2 rounded-full bg-turmeric px-4 text-sm font-semibold text-ink shadow-[0_2px_0_0_#9b7412]"
+        >
+          <QrCode size={15} /> {p.hasPassport ? t("act.updatePassport") : t("act.issuePassport")}
         </Link>
       )}
 
-      <Modal open={open === "transfer"} onClose={() => setOpen(null)} kicker="TransferContract · initiateTransfer" title={`Hand off ${p.lot.code}`}>
+      <Modal open={open === "transfer"} onClose={() => setOpen(null)} kicker="TransferContract · initiateTransfer" title={t("handoff.title", { code: p.lot.code })}>
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             start(async () =>
-              done(await createTransferAction({ lotId: p.lot.id, toOrgId: String(f.get("to")), quantity: Number(f.get("qty")), note: String(f.get("note") || "") || undefined }), "Handoff initiated"),
+              done(await createTransferAction({ lotId: p.lot.id, toOrgId: String(f.get("to")), quantity: Number(f.get("qty")), note: String(f.get("note") || "") || undefined }), t("handoff.done")),
             );
           }}
         >
-          <div>
-            <Label>Receiving organisation</Label>
+          <Field label={t("handoff.to")} help={t("handoff.toHelp")} helpLabel={help}>
             <Select name="to" required>
               {p.receivers.map((o) => (
                 <option key={o.id} value={o.id}>{o.name} · {o.city}</option>
               ))}
             </Select>
-          </div>
-          <div>
-            <Label hint={`${p.lot.available} ${p.lot.unit} available`}>Quantity</Label>
+          </Field>
+          <Field label={t("form.quantity")} hint={t("handoff.available", { n: p.lot.available, unit })} help={t("handoff.qtyHelp")} helpLabel={help}>
             <Input name="qty" type="number" step="any" min={0} defaultValue={p.lot.available} className="font-mono" />
-            <p className="mt-1.5 text-xs text-muted">Sending part of the lot splits it — the receiver gets a child lot linked to this one.</p>
-          </div>
-          <div>
-            <Label>Dispatch note</Label>
-            <Input name="note" placeholder="Truck / invoice / e-way bill no." />
-          </div>
-          <Button type="submit" disabled={pending} className="w-full">{pending ? "Submitting…" : "Sign & dispatch"}</Button>
+            <p className="mt-1.5 text-xs text-muted">{t("handoff.split")}</p>
+          </Field>
+          <Field label={t("handoff.note")} help={t("handoff.noteHelp")} helpLabel={help}>
+            <Input name="note" placeholder={t("handoff.notePh")} />
+          </Field>
+          <Button type="submit" disabled={pending} className="w-full">{pending ? t("common.submitting") : t("handoff.submit")}</Button>
         </form>
       </Modal>
 
-      <Modal open={open === "event"} onClose={() => setOpen(null)} kicker="EventContract · recordEvent" title="Record a traceability event">
+      <Modal open={open === "event"} onClose={() => setOpen(null)} kicker="EventContract · recordEvent" title={t("event.title")}>
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             start(async () =>
-              done(await recordEventAction({ lotId: p.lot.id, type: String(f.get("type")), title: String(f.get("title")), data: { notes: String(f.get("notes") || "") } }), "Event recorded"),
+              done(await recordEventAction({ lotId: p.lot.id, type: String(f.get("type")), title: String(f.get("title")), data: { notes: String(f.get("notes") || "") } }), t("event.done")),
             );
           }}
         >
-          <div>
-            <Label>Event type</Label>
+          <Field label={t("event.type")} help={t("event.typeHelp")} helpLabel={help}>
             <Select name="type">
               {p.events.map((e) => (
-                <option key={e} value={e}>{EVENT_LABEL[e] ?? e}</option>
+                <option key={e} value={e}>{eventLabel(e, locale, EVENT_LABEL[e])}</option>
               ))}
             </Select>
-          </div>
-          <div>
-            <Label>Title</Label>
-            <Input name="title" required placeholder="e.g. HVI test — all bales passed" />
-          </div>
-          <div>
-            <Label>Notes / measurements</Label>
-            <Textarea name="notes" placeholder="Values, observations, instrument IDs…" />
-          </div>
-          <Button type="submit" disabled={pending} className="w-full">{pending ? "Submitting…" : "Sign & record"}</Button>
+          </Field>
+          <Field label={t("event.name")} help={t("event.nameHelp")} helpLabel={help}>
+            <Input name="title" required placeholder={t("event.namePh")} />
+          </Field>
+          <Field label={t("event.notes")} help={t("event.notesHelp")} helpLabel={help}>
+            <Textarea name="notes" placeholder={t("event.notesPh")} />
+          </Field>
+          <Button type="submit" disabled={pending} className="w-full">{pending ? t("common.submitting") : t("event.submit")}</Button>
         </form>
       </Modal>
 
-      <Modal open={open === "doc"} onClose={() => setOpen(null)} kicker="DocumentContract · anchorDocument" title="Attach an off-chain document">
+      <Modal open={open === "doc"} onClose={() => setOpen(null)} kicker="DocumentContract · anchorDocument" title={t("doc.title")}>
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             f.set("lotId", p.lot.id);
-            start(async () => done(await uploadDocumentAction(f), "Document hashed & anchored"));
+            start(async () => done(await uploadDocumentAction(f), t("doc.done")));
           }}
         >
-          <div>
-            <Label>File</Label>
+          <Field label={t("doc.file")} help={t("doc.fileHelp")} helpLabel={help}>
             <input name="file" type="file" required className="block w-full rounded-xl border border-dashed border-line bg-paper/60 p-3 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-ink file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-paper" />
-          </div>
-          <div>
-            <Label>Document type</Label>
+          </Field>
+          <Field label={t("doc.kind")} help={t("doc.kindHelp")} helpLabel={help}>
             <Select name="kind">
               {DOC_KINDS.map((k) => (
-                <option key={k} value={k}>{k.replace("_", " ").toLowerCase()}</option>
+                <option key={k} value={k}>{docKindLabel(k, locale)}</option>
               ))}
             </Select>
-          </div>
-          <p className="text-xs text-muted">The file stays off-chain. Only its SHA-256 fingerprint is committed to the ledger, so any later edit is detectable.</p>
-          <Button type="submit" disabled={pending} className="w-full">{pending ? "Hashing…" : "Hash & anchor"}</Button>
+          </Field>
+          <p className="text-xs text-muted">{t("doc.note")}</p>
+          <Button type="submit" disabled={pending} className="w-full">{pending ? t("doc.submitting") : t("doc.submit")}</Button>
         </form>
       </Modal>
 
-      <Modal open={open === "certify"} onClose={() => setOpen(null)} kicker="CertificationContract · certify" title={`Certify ${p.lot.code}`}>
+      <Modal open={open === "certify"} onClose={() => setOpen(null)} kicker="CertificationContract · certify" title={t("cert.title", { code: p.lot.code })}>
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            start(async () => done(await certifyLotAction({ lotId: p.lot.id, standard: String(f.get("standard")), note: String(f.get("note") || "") }), "Lot certified"));
+            start(async () => done(await certifyLotAction({ lotId: p.lot.id, standard: String(f.get("standard")), note: String(f.get("note") || "") }), t("cert.done")));
           }}
         >
-          <div>
-            <Label>Standard / scheme</Label>
-            <Input name="standard" required placeholder="e.g. Organic Content Standard — Transaction Certificate" />
-          </div>
-          <div>
-            <Label>Audit note</Label>
-            <Textarea name="note" placeholder="Scope, evidence reviewed, findings…" />
-          </div>
-          <Button type="submit" disabled={pending} className="w-full">{pending ? "Signing…" : "Sign certification"}</Button>
+          <Field label={t("cert.standard")} help={t("cert.standardHelp")} helpLabel={help}>
+            <Input name="standard" required placeholder={t("cert.standardPh")} />
+          </Field>
+          <Field label={t("cert.note")} help={t("cert.noteHelp")} helpLabel={help}>
+            <Textarea name="note" placeholder={t("cert.notePh")} />
+          </Field>
+          <Button type="submit" disabled={pending} className="w-full">{pending ? t("cert.submitting") : t("cert.submit")}</Button>
         </form>
       </Modal>
     </div>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { InfoTip } from "./info-tip";
 
 type Variant = "primary" | "ink" | "ghost" | "outline" | "danger" | "turmeric";
 
@@ -126,12 +127,39 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
   return <select className={cn(inputCls, "appearance-none bg-[length:12px] bg-[right_12px_center] bg-no-repeat pr-8", className)} style={{ backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23857d6e' stroke-width='1.6'/></svg>\")" }} {...props} />;
 }
 
-export function Label({ children, hint, className }: { children: ReactNode; hint?: ReactNode; className?: string }) {
+export function Label({ children, hint, help, helpLabel, className }: { children: ReactNode; hint?: ReactNode; help?: ReactNode; helpLabel?: string; className?: string }) {
   return (
-    <label className={cn("mb-1.5 flex items-center justify-between text-xs font-semibold text-ink-2", className)}>
-      <span>{children}</span>
+    <label className={cn("mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-ink-2", help && "relative", className)}>
+      <span className="flex items-center gap-1.5">
+        {children}
+        {help && <InfoTip text={help} label={helpLabel} anchor="parent" />}
+      </span>
       {hint && <span className="font-normal text-muted">{hint}</span>}
     </label>
+  );
+}
+
+/** Label + input block. Hovering anywhere on it (label or input) shows the help bubble. */
+export function Field({
+  label,
+  hint,
+  help,
+  helpLabel,
+  className,
+  children,
+}: {
+  label: ReactNode;
+  hint?: ReactNode;
+  help?: ReactNode;
+  helpLabel?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("group/field", className)}>
+      <Label hint={hint} help={help} helpLabel={helpLabel}>{label}</Label>
+      {children}
+    </div>
   );
 }
 
