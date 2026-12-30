@@ -154,7 +154,7 @@ export function NewLotForm({
                         <div className="truncate text-xs text-muted">{i.name}</div>
                       </div>
                       <div className="text-right text-xs text-muted">
-                        {t("form.available")}<br /><span className="font-mono text-sm text-ink">{fmt(i.available, 1)} {i.unit}</span>
+                        {t("form.available")}<br /><span className="font-mono text-sm text-ink">{fmt(i.available, 3)} {i.unit}</span>
                       </div>
                       {on && (
                         <div className="flex w-36 items-center gap-1.5">
@@ -255,6 +255,8 @@ function placeholderName(t: LotType) {
   return {
     SEED_LOT: "Shankar-6 organic seed — North Plot",
     HARVEST_LOT: "First picking — North Plot",
+    LINT: "Loose lint",
+    COTTONSEED: "Cottonseed",
     BALE: "Organic lint — press run 16",
     FIBRE_LOT: "Laydown 89",
     YARN_LOT: "Ne 30s combed compact",
@@ -342,11 +344,11 @@ function YieldGauge({ t, ratio, expected, cap, inputMass, outputMass }: { t: TFu
       <div className="mt-1 grid grid-cols-2 gap-2 text-center">
         <div className="rounded-lg bg-paper-2 py-2">
           <div className="font-mono text-[10px] uppercase text-muted">{t("gauge.input")}</div>
-          <div className="font-mono text-sm font-bold">{fmt(inputMass, 1)} kg</div>
+          <div className="font-mono text-sm font-bold">{fmt(inputMass, 3)} kg</div>
         </div>
         <div className="rounded-lg bg-paper-2 py-2">
           <div className="font-mono text-[10px] uppercase text-muted">{t("gauge.output")}</div>
-          <div className="font-mono text-sm font-bold">{fmt(outputMass, 1)} kg</div>
+          <div className="font-mono text-sm font-bold">{fmt(outputMass, 3)} kg</div>
         </div>
       </div>
       <div className="mt-2 text-center text-xs text-muted">{t("gauge.cap", { pct: Math.round(cap * 100) })}</div>

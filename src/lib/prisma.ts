@@ -9,7 +9,7 @@ function createClient() {
   // The local PGlite server (npm run db:local) runs queries one at a time and hangs up on
   // anything past --max-connections. pg's default pool of 10 per client, times the several
   // clients Next.js dev creates, overflows it — so keep the local pool small.
-  const local = /@(127\.0\.0\.1|localhost):54329\//.test(connectionString);
+  const local = /@(127\.0\.0\.1|localhost):(?:54329|55432)\//.test(connectionString);
   return new PrismaClient({ adapter: new PrismaPg({ connectionString, ...(local && { max: 2 }) }) });
 }
 

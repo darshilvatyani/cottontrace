@@ -1,3 +1,5 @@
+import { marketDate } from "@/lib/mandi";
+import { workOrgs } from "@/lib/work";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, FileText, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
@@ -38,10 +40,11 @@ export default async function LotPage({ params }: { params: Promise<{ code: stri
     include: {
       owner: true,
       creator: true,
+      purchase: { select: { auctionId: true } },
       field: true,
       createdBy: true,
       passport: true,
-      events: { include: { org: true, user: true }, orderBy: { occurredAt: "desc" } },
+      events: { include: { org: true, user: true, work: { select: { id: true } } }, orderBy: { occurredAt: "desc" } },
       documents: { include: { org: true }, orderBy: { createdAt: "desc" } },
       anomalies: { orderBy: { score: "desc" } },
       devices: true,
@@ -57,14 +60,15 @@ export default async function LotPage({ params }: { params: Promise<{ code: stri
   const [lineage, verification, txs, receivers, readings] = await Promise.all([
     getLineage(lot.id, "both"),
     verifyLotRecord(lot),
-    prisma.ledgerTx.findMany({ where: { lotCode: lot.code }, orderBy: { createdAt: "desc" }, take: 12 }),
+    prisma.ledgerTx.findMany({ where: { OR: [{ lotCode: lot.code }, ...(lot.txHash ? [{ id: lot.txHash }] : [])] }, orderBy: { createdAt: "desc" }, take: 12 }),
     prisma.organization.findMany({ where: { type: { in: TRANSFER_ROUTES[lot.type as LotType] }, id: { not: user.organization.id } }, orderBy: { name: "asc" } }),
     prisma.sensorReading.findMany({ where: { lotId: lot.id }, orderBy: { recordedAt: "asc" }, take: 600 }),
   ]);
 
   const isOwner = lot.ownerId === user.organization.id;
   const isAuditor = actor.orgType === "AUDITOR" || user.role === "ADMIN";
-  const nextTypes = LOT_ORDER.filter((t) => LOT_TYPES[t].inputs.includes(lot.type as LotType) && LOT_TYPES[t].org === actor.orgType);
+  const nextTypes = actor.orgType === "GIN" ? (lot.type === "HARVEST_LOT" || lot.type === "LINT" ? ["BALE" as const] : [])
+    : LOT_ORDER.filter((t) => LOT_TYPES[t].inputs.includes(lot.type as LotType) && LOT_TYPES[t].org === actor.orgType);
   const massOf = new Map(lineage.lots.map((l) => [l.id, l]));
 
   const metricsSeen = [...new Set(readings.map((r) => r.metric))];
@@ -93,11 +97,11 @@ export default async function LotPage({ params }: { params: Promise<{ code: stri
             <div className="mt-6 grid gap-5 sm:grid-cols-3">
               <div>
                 <Kicker>Available</Kicker>
-                <div className="mt-1 font-display text-3xl">{fmt(lot.available, 2)} <span className="text-base text-muted">{lot.unit}</span></div>
+                <div className="mt-1 font-display text-3xl">{fmt(lot.available, 3)} <span className="text-base text-muted">{lot.unit}</span></div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper-2">
                   <div className="h-full rounded-full" style={{ width: `${(lot.available / lot.quantity) * 100}%`, background: def.color }} />
                 </div>
-                <div className="mt-1 text-xs text-muted">of {fmt(lot.quantity, 2)} {lot.unit} · {fmt(lotMassKg(lot), 0)} kg</div>
+                <div className="mt-1 text-xs text-muted">of {fmt(lot.quantity, 3)} {lot.unit} · {fmt(lotMassKg(lot), 3)} kg</div>
               </div>
               <div>
                 <Kicker>Current owner</Kicker>
@@ -154,6 +158,9 @@ export default async function LotPage({ params }: { params: Promise<{ code: stri
       <LotActions
         lot={{ id: lot.id, code: lot.code, type: lot.type, status: lot.status, available: lot.available, unit: lot.unit }}
         canOwn={isOwner}
+        canLog={workOrgs.includes(actor.orgType)}
+        purchased={!!lot.purchase}
+        individual={lot.type === "BALE" && !!attrs.individual}
         canAttach={isOwner || lot.creatorId === user.organization.id || isAuditor}
         canCertify={isAuditor && !lot.certified}
         canPassport={isOwner && lot.type === "GARMENT_BATCH" && ["BRAND", "GARMENT_FACTORY"].includes(actor.orgType)}
@@ -281,7 +288,7 @@ export default async function LotPage({ params }: { params: Promise<{ code: stri
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                         <span className="font-semibold">{e.title}</span>
-                        <span className="font-mono text-[10.5px] text-muted">{dateFmt(e.occurredAt, true)}</span>
+                        <span className="font-mono text-[10.5px] text-muted">{e.work ? marketDate(e.occurredAt) : dateFmt(e.occurredAt, true)}</span>
                       </div>
                       <div className="mt-0.5 text-xs text-muted">
                         <span className="font-mono uppercase tracking-wider" style={{ color: def.color }}>{EVENT_LABEL[e.type] ?? e.type}</span> · {e.org.name}{e.user ? ` · ${e.user.name}` : ""}

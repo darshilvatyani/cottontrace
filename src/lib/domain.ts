@@ -1,6 +1,9 @@
+import { tasks } from "./work";
 // Core domain vocabulary shared by the UI, smart contracts, AI engine and seed script.
 
 export type OrgType =
+  | "MANDI"
+  | "TRADER"
   | "FARM"
   | "GIN"
   | "SPINNING_MILL"
@@ -11,6 +14,9 @@ export type OrgType =
   | "AUDITOR";
 
 export type Role =
+  | "WORKER"
+  | "MANDI"
+  | "TRADER"
   | "FARMER"
   | "GINNER"
   | "SPINNER"
@@ -25,6 +31,8 @@ export type Role =
 export type LotType =
   | "SEED_LOT"
   | "HARVEST_LOT"
+  | "LINT"
+  | "COTTONSEED"
   | "BALE"
   | "FIBRE_LOT"
   | "YARN_LOT"
@@ -37,6 +45,8 @@ export const ORG_TYPES: Record<
   { label: string; role: Role; short: string; color: string; blurb: string }
 > = {
   FARM: { label: "Cotton Farm", role: "FARMER", short: "Farm", color: "#5B7B3A", blurb: "Registers seed, fields & harvests" },
+  MANDI: { label: "Agricultural Mandi", role: "MANDI", short: "Mandi", color: "#25337a", blurb: "Checks arrivals and verifies licences" },
+  TRADER: { label: "Cotton Trader", role: "TRADER", short: "Trade", color: "#086960", blurb: "Registers trading licences with mandis" },
   GIN: { label: "Ginning Unit", role: "GINNER", short: "Gin", color: "#C08A1E", blurb: "Separates lint & presses bales" },
   SPINNING_MILL: { label: "Spinning Mill", role: "SPINNER", short: "Spin", color: "#B5652B", blurb: "Blends fibre & spins yarn" },
   WEAVING_UNIT: { label: "Weaving / Knitting", role: "WEAVER", short: "Weave", color: "#8C3B2E", blurb: "Turns yarn into fabric rolls" },
@@ -47,7 +57,10 @@ export const ORG_TYPES: Record<
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
+  WORKER: "Worker",
   FARMER: "Farmer",
+  TRADER: "Trader",
+  MANDI: "Mandi officer",
   GINNER: "Ginner",
   SPINNER: "Spinner",
   WEAVER: "Weaver",
@@ -101,6 +114,7 @@ export const LOT_TYPES: Record<LotType, LotTypeDef> = {
       { key: "supplier", label: "Seed supplier", type: "text", placeholder: "e.g. GSSC Seeds" },
       { key: "germination", label: "Germination rate", type: "number", unit: "%" },
       { key: "organic", label: "Organic seed", type: "boolean" },
+      { key: "sowingMethod", label: "Sowing type", type: "select", options: ["Dry-sown", "Irrigated"] },
       { key: "sowingDate", label: "Sowing date", type: "date" },
     ],
   },
@@ -121,21 +135,41 @@ export const LOT_TYPES: Record<LotType, LotTypeDef> = {
       { key: "trash", label: "Trash content", type: "number", unit: "%" },
     ],
   },
+  LINT: {
+    label: "Loose lint", plural: "Lint lots", prefix: "LNT", unit: "kg", org: "GIN",
+    inputs: ["HARVEST_LOT"], verb: "GINNED", stageIndex: 1.5, color: "#927041",
+    expectedYield: 0.35, maxYield: 0.45, minHours: 2,
+    attributes: [
+      { key: "grade", label: "Grade", type: "select", options: ["A", "B", "C", "D"] },
+      { key: "inputKg", label: "Raw cotton", type: "number", unit: "kg" },
+      { key: "seedKg", label: "Cottonseed", type: "number", unit: "kg" },
+      { key: "wasteKg", label: "Waste", type: "number", unit: "kg" },
+      { key: "seedCode", label: "Cottonseed lot", type: "text" },
+    ],
+  },
+  COTTONSEED: {
+    label: "Cottonseed", plural: "Cottonseed lots", prefix: "BIN", unit: "kg", org: "GIN",
+    inputs: ["HARVEST_LOT"], verb: "GINNED", stageIndex: 1.5, color: "#7A8B3E",
+    attributes: [
+      { key: "lintCode", label: "Lint lot", type: "text" },
+      { key: "inputKg", label: "Raw cotton", type: "number", unit: "kg" },
+    ],
+  },
   BALE: {
     label: "Cotton Bale",
     plural: "Bales",
     prefix: "BALE",
     unit: "kg",
     org: "GIN",
-    inputs: ["HARVEST_LOT"],
-    verb: "GINNED",
+    inputs: ["LINT"],
+    verb: "PRESSED",
     expectedYield: 0.35,
     maxYield: 0.45,
     minHours: 2,
     stageIndex: 2,
     color: "#C08A1E",
     attributes: [
-      { key: "grade", label: "Grade", type: "select", options: ["S-6", "J-34", "MCU-5", "DCH-32", "Shankar-6"] },
+      { key: "grade", label: "Grade", type: "select", options: ["A", "B", "C", "D"] },
       { key: "staple", label: "Staple length", type: "number", unit: "mm" },
       { key: "micronaire", label: "Micronaire", type: "number" },
       { key: "strength", label: "Strength", type: "number", unit: "g/tex" },
@@ -252,6 +286,8 @@ export const LOT_TYPES: Record<LotType, LotTypeDef> = {
 export const LOT_ORDER: LotType[] = [
   "SEED_LOT",
   "HARVEST_LOT",
+  "LINT",
+  "COTTONSEED",
   "BALE",
   "FIBRE_LOT",
   "YARN_LOT",
@@ -264,7 +300,9 @@ export const LOT_ORDER: LotType[] = [
 export const TRANSFER_ROUTES: Record<LotType, OrgType[]> = {
   SEED_LOT: ["FARM"],
   HARVEST_LOT: ["GIN"],
-  BALE: ["SPINNING_MILL"],
+  LINT: [],
+  COTTONSEED: [],
+  BALE: ["SPINNING_MILL", "TRADER"],
   FIBRE_LOT: ["SPINNING_MILL"],
   YARN_LOT: ["WEAVING_UNIT"],
   FABRIC_ROLL: ["DYEING_UNIT", "GARMENT_FACTORY"],
@@ -275,7 +313,7 @@ export const TRANSFER_ROUTES: Record<LotType, OrgType[]> = {
 /** Stages shown on public journeys (seed → cloth). */
 export const JOURNEY_STAGES = [
   { key: "FARM", title: "Seed & Farm", lot: ["SEED_LOT", "HARVEST_LOT"] as LotType[] },
-  { key: "GIN", title: "Ginning", lot: ["BALE"] as LotType[] },
+  { key: "GIN", title: "Ginning", lot: ["LINT", "BALE"] as LotType[] },
   { key: "SPINNING_MILL", title: "Spinning", lot: ["FIBRE_LOT", "YARN_LOT"] as LotType[] },
   { key: "WEAVING_UNIT", title: "Knitting", lot: ["FABRIC_ROLL"] as LotType[] },
   { key: "DYEING_UNIT", title: "Dyeing", lot: ["DYED_FABRIC"] as LotType[] },
@@ -283,12 +321,16 @@ export const JOURNEY_STAGES = [
 ];
 
 export const EVENT_LABEL: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(tasks).map(([key, task]) => [key, task.en])),
   REGISTERED: "Registered",
   SOWING: "Sowing",
   IRRIGATION: "Irrigation",
   FERTILISER: "Fertiliser applied",
   HARVESTED: "Harvested",
   GINNED: "Ginned",
+  PRESSED: "Pressed",
+  STORED: "Storage recorded",
+  SEED_OUT: "Cottonseed issued",
   MIXED: "Blended",
   SPUN: "Spun",
   WOVEN: "Knitted / woven",
@@ -308,6 +350,8 @@ export const EVENT_LABEL: Record<string, string> = {
 export const MANUAL_EVENTS: Partial<Record<LotType, string[]>> = {
   SEED_LOT: ["SOWING", "IRRIGATION", "FERTILISER", "OBSERVATION"],
   HARVEST_LOT: ["QUALITY_TEST", "OBSERVATION"],
+  LINT: ["QUALITY_TEST", "OBSERVATION"],
+  COTTONSEED: ["QUALITY_TEST", "OBSERVATION"],
   BALE: ["QUALITY_TEST", "OBSERVATION"],
   FIBRE_LOT: ["QUALITY_TEST", "OBSERVATION"],
   YARN_LOT: ["QUALITY_TEST", "OBSERVATION"],
@@ -344,5 +388,9 @@ export function safeJson<T = Record<string, unknown>>(s: string | null | undefin
 }
 
 export function lotTypesForOrg(org: OrgType): LotType[] {
-  return LOT_ORDER.filter((t) => LOT_TYPES[t].org === org);
+  return LOT_ORDER.filter((t) => LOT_TYPES[t].org === org && t !== "LINT" && t !== "COTTONSEED");
 }
+
+// These organisations can file or approve market records on behalf of their members.
+export const MARKET_ORGS = ["MANDI", "TRADER", "FARM", "GIN"];
+export const PUBLIC_JOIN = { code: { not: "NET-OPS" }, type: { notIn: MARKET_ORGS } };

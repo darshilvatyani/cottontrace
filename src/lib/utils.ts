@@ -1,5 +1,8 @@
 import { clsx, type ClassValue } from "clsx";
 
+/** Cookie remembering whether the desktop sidebar is collapsed ("collapsed" | "open"). */
+export const SIDEBAR_COOKIE = "ct-sidebar";
+
 export function cn(...inputs: ClassValue[]) {
   return clsx(inputs);
 }

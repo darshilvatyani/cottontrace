@@ -13,7 +13,11 @@
     "postinstall": "prisma generate",
     "db:local": "pglite-server --db=./prisma/pglite --port=54329 --max-connections=10",
     "db:push": "prisma db push",
-    "vercel-build": "prisma generate && prisma db push && next build"
+    "vercel-build": "prisma generate && prisma db push && next build",
+    "test:mandi": "tsx --test tests/mandi.test.ts",
+    "db:post-purchases": "tsx prisma/post-purchases.ts",
+    "db:upgrade-demo-logins": "tsx prisma/upgrade-demo-logins.ts",
+    "db:market-demos": "tsx prisma/add-market-demos.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",

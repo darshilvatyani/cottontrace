@@ -27,7 +27,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </blockquote>
           <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.2em] text-paper/50">Seed-to-Cloth Project Report · Conclusion</p>
         </div>
-        <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-paper/40">cotton-channel · permissioned · 10 organisations</div>
+        <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-paper/40">cotton-channel · permissioned</div>
       </aside>
       <main className="grain flex items-center justify-center px-5 py-12 sm:px-10">
         <div className="w-full max-w-[480px]">

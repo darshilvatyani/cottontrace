@@ -11,6 +11,7 @@ export const metadata = { title: "Register a lot" };
 export default async function NewLotPage({ searchParams }: { searchParams: Promise<{ type?: string; from?: string }> }) {
   const user = await requireMember();
   const sp = await searchParams;
+  if (user.organization.type === "GIN") redirect("/ginning" + (sp.from ? "?from=" + encodeURIComponent(sp.from) : ""));
   const { t } = await getT();
   const types = lotTypesForOrg(user.organization.type as OrgType);
   if (!types.length)

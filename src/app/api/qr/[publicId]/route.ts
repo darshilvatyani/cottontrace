@@ -5,14 +5,15 @@ import { prisma } from "@/lib/prisma";
 export async function GET(req: NextRequest, { params }: { params: Promise<{ publicId: string }> }) {
   const { publicId } = await params;
   const passport = await prisma.passport.findUnique({ where: { publicId } });
-  if (!passport) return NextResponse.json({ error: "Unknown passport" }, { status: 404 });
+  if (!passport?.published) return NextResponse.json({ error: "Unknown passport" }, { status: 404 });
   const origin = process.env.NEXT_PUBLIC_APP_URL ?? req.nextUrl.origin;
-  const dark = req.nextUrl.searchParams.get("dark") ?? "#1c1a16";
+  const requested = req.nextUrl.searchParams.get("dark") ?? "";
+  const dark = /^#[a-f0-9]{6}$/i.test(requested) ? requested : "#1c1a16";
   const svg = await QRCode.toString(`${origin}/p/${publicId}`, {
     type: "svg",
     errorCorrectionLevel: "M",
-    margin: 1,
-    color: { dark, light: "#00000000" },
+    margin: 4,
+    color: { dark, light: "#ffffff" },
   });
-  return new NextResponse(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" } });
+  return new NextResponse(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "no-store" } });
 }

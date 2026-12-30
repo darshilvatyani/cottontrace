@@ -17,6 +17,9 @@ import { docKindLabel, eventLabel, lotLabel } from "@/lib/i18n";
 type Props = {
   lot: { id: string; code: string; type: string; status: string; available: number; unit: string };
   canOwn: boolean;
+  canLog: boolean;
+  purchased: boolean;
+  individual: boolean;
   canAttach: boolean;
   canCertify: boolean;
   canPassport: boolean;
@@ -57,18 +60,23 @@ export function LotActions(p: Props) {
         p.nextTypes.map((nt) => (
           <Link
             key={nt}
-            href={`/lots/new?type=${nt}&from=${p.lot.id}`}
+            href={nt === "BALE" ? `/ginning?view=${p.lot.type === "LINT" ? "press" : "gin"}&from=${p.lot.id}` : `/lots/new?type=${nt}&from=${p.lot.id}`}
             title={t("act.transformHelp")}
             className="inline-flex h-10 items-center gap-2 rounded-full bg-indigo px-4 text-sm font-semibold text-paper shadow-[0_2px_0_0_#141b45] hover:bg-indigo-deep"
           >
-            <Shuffle size={15} /> {t("act.transform", { type: lotLabel(nt, locale) })}
+            <Shuffle size={15} /> {nt === "BALE" && p.lot.type === "HARVEST_LOT" ? (locale === "hi" ? "जिनिंग शुरू करें" : "Start ginning") : t("act.transform", { type: lotLabel(nt, locale) })}
           </Link>
         ))}
-      {p.canOwn && (
+      {p.canOwn && (p.purchased ? <Link href={`/inventory#${p.lot.code}`} className={btn}>
+        <ArrowLeftRight size={15} /> {locale === "hi" ? "कपास का स्टॉक" : "Cotton inventory"}
+      </Link> :
         <button className={btn} title={t("act.handoffHelp")} disabled={!active || !p.receivers.length} onClick={() => setOpen("transfer")}>
           <ArrowLeftRight size={15} /> {t("act.handoff")}
         </button>
       )}
+      {p.canOwn && active && p.canLog && <Link className={btn} href={`/work?from=${p.lot.id}`}>
+        <NotebookPen size={15} /> {locale === "hi" ? "काम दर्ज करें" : "Log work"}
+      </Link>}
       {p.canOwn && p.events.length > 0 && (
         <button className={btn} title={t("act.eventHelp")} onClick={() => setOpen("event")}>
           <NotebookPen size={15} /> {t("act.event")}
@@ -113,8 +121,8 @@ export function LotActions(p: Props) {
             </Select>
           </Field>
           <Field label={t("form.quantity")} hint={t("handoff.available", { n: p.lot.available, unit })} help={t("handoff.qtyHelp")} helpLabel={help}>
-            <Input name="qty" type="number" step="any" min={0} defaultValue={p.lot.available} className="font-mono" />
-            <p className="mt-1.5 text-xs text-muted">{t("handoff.split")}</p>
+            <Input name="qty" type="number" step="any" min={0} readOnly={p.individual} defaultValue={p.lot.available} className="font-mono" />
+            <p className="mt-1.5 text-xs text-muted">{p.individual ? (locale === "hi" ? "पूरी गाँठ भेजें।" : "This bale ships as one unit.") : t("handoff.split")}</p>
           </Field>
           <Field label={t("handoff.note")} help={t("handoff.noteHelp")} helpLabel={help}>
             <Input name="note" placeholder={t("handoff.notePh")} />

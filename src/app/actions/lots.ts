@@ -23,6 +23,8 @@ export async function createLotAction(payload: z.input<typeof createSchema>) {
     const input = createSchema.parse(payload);
     const { result, txHash, blockNumber } = await createLot(actorOf(user), { ...input, fieldId: input.fieldId || null });
     revalidatePath("/lots");
+    revalidatePath("/inventory");
+    revalidatePath("/ginning");
     revalidatePath("/dashboard");
     return { code: result.code, txHash, blockNumber };
   });

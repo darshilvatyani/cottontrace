@@ -1,3 +1,4 @@
+import { Store, Handshake } from "lucide-react";
 import type { SVGProps } from "react";
 
 type P = SVGProps<SVGSVGElement> & { size?: number };
@@ -102,6 +103,8 @@ export const SpoolIcon = wrap(
 export const LOT_ICON = {
   SEED_LOT: SeedIcon,
   HARVEST_LOT: BollIcon,
+  LINT: FibreIcon,
+  COTTONSEED: SeedIcon,
   BALE: BaleIcon,
   FIBRE_LOT: FibreIcon,
   YARN_LOT: YarnIcon,
@@ -119,6 +122,8 @@ export const ORG_ICON = {
   GARMENT_FACTORY: ShirtIcon,
   BRAND: BrandIcon,
   AUDITOR: AuditIcon,
+  MANDI: Store,
+  TRADER: Handshake,
 } as const;
 
 export function LotIcon({ type, ...props }: P & { type: string }) {

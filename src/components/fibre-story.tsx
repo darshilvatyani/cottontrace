@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { useLocale } from "@/components/i18n-provider";
 import { cn } from "@/lib/utils";
 
 const SCENES = ["Fibre", "Yarn", "Fabric", "Garment"] as const;
@@ -10,6 +11,7 @@ const SCENES = ["Fibre", "Yarn", "Fabric", "Garment"] as const;
 type Captions = { fibre?: string; yarn?: string; fabric?: string; garment?: string };
 
 export function FibreStory({ color = "#27336b", captions = {} }: { color?: string; captions?: Captions }) {
+  const hi = useLocale() === "hi";
   const [i, setI] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setI((x) => (x + 1) % SCENES.length), 2800);
@@ -40,7 +42,7 @@ export function FibreStory({ color = "#27336b", captions = {} }: { color?: strin
         {SCENES.map((s, k) => (
           <button key={s} onClick={() => setI(k)} className="flex flex-1 flex-col items-center gap-1.5">
             <span className={cn("h-1 w-full rounded-full transition-colors", k <= i ? "bg-madder" : "bg-line")} />
-            <span className={cn("font-mono text-[10px] uppercase tracking-[0.16em]", k === i ? "text-ink" : "text-muted")}>{s}</span>
+            <span className={cn("font-mono text-[10px] uppercase tracking-[0.16em]", k === i ? "text-ink" : "text-muted")}>{hi ? ["रेशा", "धागा", "कपड़ा", "परिधान"][k] : s}</span>
           </button>
         ))}
       </div>

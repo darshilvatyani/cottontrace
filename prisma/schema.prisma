@@ -20,11 +20,16 @@ model User {
   image          String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
-  // Supply-chain role: FARMER | GINNER | SPINNER | WEAVER | DYER | MANUFACTURER | BRAND | AUDITOR | ADMIN | PENDING
+  // Supply-chain role: WORKER | FARMER | MANDI | TRADER | GINNER | SPINNER | WEAVER | DYER | MANUFACTURER | BRAND | AUDITOR | ADMIN | PENDING
   role           String        @default("PENDING")
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id])
 
+  passportName    String?   // Optional public credit chosen only by this account holder
+  workerProfile   Worker?        @relation("workerAccount")
+  managedWorkers  Worker[]       @relation("workerSupervisor")
+  recordedWork    WorkEntry[]
+  committeeSeats CommitteeSeat[]
   sessions        Session[]
   accounts        Account[]
   events          TraceEvent[]
@@ -88,7 +93,7 @@ model Verification {
 model Organization {
   id             String   @id @default(cuid())
   name           String
-  // FARM | GIN | SPINNING_MILL | WEAVING_UNIT | DYEING_UNIT | GARMENT_FACTORY | BRAND | AUDITOR
+  // FARM | MANDI | TRADER | GIN | SPINNING_MILL | WEAVING_UNIT | DYEING_UNIT | GARMENT_FACTORY | BRAND | AUDITOR
   type           String
   code           String   @unique
   mspId          String   @unique // permissioned-ledger identity (Membership Service Provider)
@@ -99,6 +104,15 @@ model Organization {
   certifications String   @default("[]") // JSON string[]
   createdAt      DateTime @default(now())
 
+  workers         Worker[]
+  cashPolicy      CashPolicy?
+  rates           AuctionRate[]
+  committee       CommitteeSeat[]
+  mandiApprovedAt DateTime?
+  applications    MandiLicence[] @relation("applicant")
+  licences        MandiLicence[] @relation("issuer")
+  deliveries      MandiArrival[] @relation("farm")
+  arrivals        MandiArrival[] @relation("market")
   users            User[]
   fields           Field[]
   ownedLots        Lot[]        @relation("lotOwner")
@@ -163,6 +177,9 @@ model Lot {
   anomalies Anomaly[]
   readings  SensorReading[]
   devices   Device[]
+  assignedWorkers Worker[]
+  arrivals  MandiArrival[]
+  purchase  Settlement?
   passport  Passport?
 
   @@index([ownerId])
@@ -183,6 +200,7 @@ model LotLink {
 }
 
 model TraceEvent {
+  work       WorkEntry?
   id         String       @id @default(cuid())
   lotId      String
   lot        Lot          @relation(fields: [lotId], references: [id])
@@ -213,6 +231,7 @@ model Transfer {
   // PENDING | ACCEPTED | REJECTED | CANCELLED
   status      String       @default("PENDING")
   note        String?
+  resalePaise Int?         // Private trader resale price per quintal
   resultLotId String?
   txHash      String?
   createdById String?
@@ -366,4 +385,206 @@ model DemoBackup {
   key       String   @id
   value     String
   createdAt DateTime @default(now())
+}
+
+// Each submission is retained, including rejected and expired licences.
+model MandiLicence {
+  bids        AuctionBid[]
+  id          String       @id @default(cuid())
+  mandiId     String
+  mandi       Organization @relation("issuer", fields: [mandiId], references: [id])
+  applicantId String
+  applicant   Organization @relation("applicant", fields: [applicantId], references: [id])
+  kind        String       // TRADER | PROCESSOR
+  number      String
+  validUntil  DateTime     @db.Date
+  status      String       @default("PENDING") // PENDING | VERIFIED | REJECTED | REVOKED
+  createdAt   DateTime     @default(now())
+  reviewedAt  DateTime?
+  reason      String?
+
+  @@index([mandiId, status])
+  @@index([applicantId])
+}
+
+model MandiArrival {
+  auction     Auction?
+  id          String       @id @default(cuid())
+  mandiId     String
+  mandi       Organization @relation("market", fields: [mandiId], references: [id])
+  farmId      String
+  farm        Organization @relation("farm", fields: [farmId], references: [id])
+  lotId       String
+  lot         Lot          @relation(fields: [lotId], references: [id])
+  estimatedKg Float
+  vehicle     String
+  status      String       @default("PENDING") // PENDING | RECEIVED | CANCELLED | CLOSED
+  createdAt   DateTime     @default(now())
+  receivedAt  DateTime?
+  closedAt    DateTime?
+
+  @@index([mandiId, status])
+  @@index([farmId])
+  @@index([lotId])
+}
+
+// A new schedule applies to future auctions. Old schedules remain linked to their lots.
+model AuctionRate {
+  id            String       @id @default(cuid())
+  mandiId       String
+  mandi         Organization @relation(fields: [mandiId], references: [id])
+  reference     String
+  mspPaise      Int          // per quintal
+  premiumPaise  Int          // quality premium per quintal
+  taxBps        Int          // hundredths of one percent
+  validUntil    DateTime     @db.Date
+  createdAt     DateTime     @default(now())
+  auctions      Auction[]
+
+  @@index([mandiId, createdAt])
+}
+
+model CommitteeSeat {
+  mandiId String
+  mandi   Organization @relation(fields: [mandiId], references: [id])
+  userId  String
+  user    User         @relation(fields: [userId], references: [id])
+  group   String       // FARM | MANDI | DISTRICT
+
+  @@id([mandiId, userId])
+  @@index([userId])
+}
+
+model Auction {
+  settlement   Settlement?
+  id           String       @id @default(cuid())
+  arrivalId    String       @unique
+  arrival      MandiArrival @relation(fields: [arrivalId], references: [id])
+  rateId       String?
+  rate         AuctionRate? @relation(fields: [rateId], references: [id])
+  grade        String       // STANDARD | PREMIUM | HOLD
+  moistureBps  Int
+  status       String       // HOLD | OPEN | PAUSED | AWARDED | UNSOLD
+  winningBidId String?      @unique
+  winningBid   AuctionBid?  @relation("winner", fields: [winningBidId], references: [id])
+  createdAt    DateTime     @default(now())
+  closedAt     DateTime?
+  bids         AuctionBid[] @relation("offers")
+  notes        AuctionNote[]
+
+  @@index([status])
+}
+
+model AuctionBid {
+  id         String       @id @default(cuid())
+  auctionId  String
+  auction    Auction      @relation("offers", fields: [auctionId], references: [id])
+  won        Auction?     @relation("winner")
+  licenceId  String
+  licence    MandiLicence @relation(fields: [licenceId], references: [id])
+  pricePaise Int          // per quintal
+  createdAt  DateTime     @default(now())
+
+  @@index([auctionId, pricePaise])
+  @@index([licenceId])
+}
+
+model AuctionNote {
+  id        String   @id @default(cuid())
+  auctionId String
+  auction   Auction  @relation(fields: [auctionId], references: [id])
+  action    String
+  author    String
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([auctionId])
+}
+
+// Per-purchase cash ceiling. No policy means bank payments only.
+model CashPolicy {
+  mandiId    String       @id
+  mandi      Organization @relation(fields: [mandiId], references: [id])
+  limitPaise BigInt
+  reference  String
+  updatedAt  DateTime     @updatedAt
+}
+
+model Settlement {
+  stockLotId      String?        @unique
+  stockLot        Lot?           @relation(fields: [stockLotId], references: [id])
+  auctionId       String         @id
+  auction         Auction        @relation(fields: [auctionId], references: [id])
+  actualGrams     Int
+  farmerPaise     BigInt
+  taxPaise        BigInt
+  cashLimitPaise  BigInt
+  cashReference   String?
+  weighedAt       DateTime
+  dueAt           DateTime
+  weighHash       String         @unique
+  receivedAt      DateTime?
+  penaltyPaise    BigInt?
+  penaltyReason   String?
+  assessedAt      DateTime?
+  payments        PaymentEntry[]
+
+  @@index([receivedAt, dueAt])
+}
+
+// Preserve each disputed attempt and issue a receipt only after farmer confirmation.
+model PaymentEntry {
+  id           String      @id @default(cuid())
+  auctionId    String
+  settlement   Settlement  @relation(fields: [auctionId], references: [auctionId])
+  method       String      // CASH | RTGS | BANK
+  amountPaise  BigInt
+  reference    String?
+  bankKey      String?     @unique
+  recordedAt   DateTime
+  status       String      @default("REPORTED") // REPORTED | CONFIRMED | DISPUTED
+  reason       String?
+  reviewedAt   DateTime?
+  txHash       String      @unique
+  reviewHash   String?     @unique
+
+  @@index([auctionId, recordedAt])
+}
+
+// Personal details stay off the material timeline. A worker can link a sign-in later.
+model Worker {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id])
+  supervisorId String
+  supervisor   User         @relation("workerSupervisor", fields: [supervisorId], references: [id])
+  name         String
+  job          String
+  active       Boolean      @default(true)
+  accountId    String?      @unique
+  account      User?        @relation("workerAccount", fields: [accountId], references: [id])
+  inviteHash   String?      @unique
+  inviteUntil  DateTime?
+  lots         Lot[]
+  entries      WorkEntry[]
+  createdAt    DateTime     @default(now())
+
+  @@index([orgId, supervisorId])
+}
+
+model WorkEntry {
+  id           String     @id @default(cuid())
+  eventId      String     @unique
+  event        TraceEvent @relation(fields: [eventId], references: [id])
+  workerId     String?
+  worker       Worker?    @relation(fields: [workerId], references: [id])
+  recordedById String
+  recordedBy   User       @relation(fields: [recordedById], references: [id])
+  minutes      Int?
+  detail       String?
+  note         String?
+  createdAt    DateTime   @default(now())
+
+  @@index([workerId, createdAt])
+  @@index([recordedById])
 }

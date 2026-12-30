@@ -9,6 +9,7 @@ export const PLACES = [
   { key: "mumbai", city: "Mumbai", state: "Maharashtra", lat: 19.076, lng: 72.8777 },
   { key: "adilabad", city: "Adilabad", state: "Telangana", lat: 19.6641, lng: 78.532 },
   { key: "guntur", city: "Guntur", state: "Andhra Pradesh", lat: 16.3067, lng: 80.4365 },
+  { key: "badnawar", city: "Badnawar", state: "Madhya Pradesh", lat: 23.02, lng: 75.23 },
   { key: "indore", city: "Indore", state: "Madhya Pradesh", lat: 22.7196, lng: 75.8577 },
   { key: "coimbatore", city: "Coimbatore", state: "Tamil Nadu", lat: 11.0168, lng: 76.9558 },
   { key: "tiruppur", city: "Tiruppur", state: "Tamil Nadu", lat: 11.1085, lng: 77.3411 },

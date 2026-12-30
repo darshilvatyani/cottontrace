@@ -1,3 +1,5 @@
+import { WorkerInvite } from "@/components/work/access";
+import { PUBLIC_JOIN } from "@/lib/domain";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -14,7 +16,7 @@ export default async function OnboardingPage() {
   if (user.organizationId) redirect("/dashboard");
   const { t } = await getT();
   const orgs = await prisma.organization.findMany({
-    where: { code: { not: "NET-OPS" } },
+    where: PUBLIC_JOIN,
     select: { id: true, name: true, type: true, city: true },
     orderBy: { name: "asc" },
   });
@@ -30,6 +32,7 @@ export default async function OnboardingPage() {
         <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-madder">{t("onb.step")}</div>
         <h1 className="mt-2 font-display text-5xl tracking-tight">{t("onb.title", { name: user.name.split(" ")[0] })}</h1>
         <p className="mt-3 max-w-2xl text-ink-2">{t("onb.intro")}</p>
+        <WorkerInvite />
         <OnboardingForm orgs={orgs} />
       </div>
     </div>

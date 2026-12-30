@@ -45,9 +45,28 @@ function useLocaleContext() {
 export const useT = () => useLocaleContext().t;
 export const useLocale = () => useLocaleContext().locale;
 
-/** EN | हिंदी switch. `tone="dark"` for the indigo sidebar. */
-export function LanguageToggle({ tone = "light", className }: { tone?: "light" | "dark"; className?: string }) {
+/** EN | हिंदी switch. `tone="dark"` for the indigo sidebar; `compact` is one button for the collapsed sidebar. */
+export function LanguageToggle({ tone = "light", compact, className }: { tone?: "light" | "dark"; compact?: boolean; className?: string }) {
   const { locale, setLocale, pending, t } = useLocaleContext();
+  if (compact) {
+    const next: Locale = locale === "en" ? "hi" : "en";
+    return (
+      <button
+        type="button"
+        onClick={() => setLocale(next)}
+        title={`${t("lang.label")} / Language`}
+        aria-label={next === "hi" ? "हिंदी में बदलें" : "Switch to English"}
+        className={cn(
+          "grid h-8 min-w-10 place-items-center rounded-full px-2 text-xs font-semibold transition",
+          tone === "dark" ? "border border-white/15 bg-white/[0.06] text-paper hover:bg-white/10" : "border border-line bg-card text-ink",
+          pending && "opacity-70",
+          className,
+        )}
+      >
+        {next === "hi" ? "हिं" : "EN"}
+      </button>
+    );
+  }
   const options: { value: Locale; label: string }[] = [
     { value: "en", label: "EN" },
     { value: "hi", label: "हिंदी" },

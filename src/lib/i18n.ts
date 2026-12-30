@@ -19,6 +19,8 @@ const en = {
   "nav.material": "Material",
   "nav.trust": "Trust",
   "nav.consumers": "Consumers",
+  "nav.mandi": "Mandi",
+  "onb.restricted": "Farms, gins, traders and mandis require private access.",
   "nav.overview": "Overview",
   "nav.lots": "Lots & Genealogy",
   "nav.handoffs": "Handoffs",
@@ -33,6 +35,8 @@ const en = {
   "shell.signOut": "Sign out",
   "shell.openMenu": "Open menu",
   "shell.closeMenu": "Close menu",
+  "shell.collapse": "Collapse sidebar",
+  "shell.expand": "Expand sidebar",
 
   // shared
   "common.select": "Select…",
@@ -284,6 +288,8 @@ const hi: Record<MessageKey, string> = {
   "nav.material": "माल",
   "nav.trust": "भरोसा",
   "nav.consumers": "ग्राहक",
+  "nav.mandi": "मंडी",
+  "onb.restricted": "खेत, जिनिंग इकाई, व्यापारी और मंडी में सीधे नहीं जुड़ सकते।",
   "nav.overview": "सारांश",
   "nav.lots": "लॉट और उनका इतिहास",
   "nav.handoffs": "माल भेजना / लेना",
@@ -298,6 +304,8 @@ const hi: Record<MessageKey, string> = {
   "shell.signOut": "लॉग आउट",
   "shell.openMenu": "मेनू खोलें",
   "shell.closeMenu": "मेनू बंद करें",
+  "shell.collapse": "साइडबार छोटा करें",
+  "shell.expand": "साइडबार बड़ा करें",
 
   "common.select": "चुनें…",
   "common.none": "— कोई नहीं —",
@@ -554,6 +562,14 @@ const LOT_TEXT: Record<LotType, { label: Pair; plural: Pair; help: Pair }> = {
     plural: { en: "Harvest lots", hi: "फ़सल लॉट" },
     help: { en: "Raw cotton (kapas) picked from the field, grown from a seed lot.", hi: "खेत से तोड़ा गया कच्चा कपास, जो बीज लॉट से उगा।" },
   },
+  LINT: {
+    label: { en: "Loose lint", hi: "खुली रुई" }, plural: { en: "Lint lots", hi: "रुई के लॉट" },
+    help: { en: "Ginned lint ready to press.", hi: "गाँठ बनाने के लिए तैयार रुई।" },
+  },
+  COTTONSEED: {
+    label: { en: "Cottonseed", hi: "बिनौला" }, plural: { en: "Cottonseed lots", hi: "बिनौले के लॉट" },
+    help: { en: "Cottonseed separated during ginning.", hi: "जिनिंग से निकला बिनौला।" },
+  },
   BALE: {
     label: { en: "Cotton Bale", hi: "कपास की गाँठ" },
     plural: { en: "Bales", hi: "गाँठें" },
@@ -598,6 +614,8 @@ const ORG_TEXT: Record<OrgType, { label: Pair; blurb: Pair }> = {
   DYEING_UNIT: { label: { en: "Dyeing & Finishing", hi: "रंगाई और फ़िनिशिंग" }, blurb: { en: "Colours & finishes fabric", hi: "कपड़े को रंगता और तैयार करता है" } },
   GARMENT_FACTORY: { label: { en: "Garment Factory", hi: "गारमेंट फ़ैक्ट्री" }, blurb: { en: "Cuts, sews & inspects garments", hi: "कपड़े काटती, सिलती और जाँचती है" } },
   BRAND: { label: { en: "Brand / Retailer", hi: "ब्रांड / दुकान" }, blurb: { en: "Publishes product passports", hi: "उत्पाद पासपोर्ट जारी करता है" } },
+  MANDI: { label: { en: "Agricultural Mandi", hi: "कृषि उपज मंडी" }, blurb: { en: "Checks arrivals and verifies licences", hi: "आवक और लाइसेंस की जाँच करती है" } },
+  TRADER: { label: { en: "Cotton Trader", hi: "कपास व्यापारी" }, blurb: { en: "Registers trading licences with mandis", hi: "मंडियों में व्यापार लाइसेंस दर्ज करता है" } },
   AUDITOR: { label: { en: "Auditor / Certifier", hi: "ऑडिटर / प्रमाणक" }, blurb: { en: "Verifies, certifies & reviews", hi: "जाँचता और प्रमाणित करता है" } },
 };
 
@@ -605,7 +623,10 @@ export const orgLabel = (t: string, l: Locale) => ORG_TEXT[t as OrgType]?.label[
 export const orgBlurb = (t: string, l: Locale) => ORG_TEXT[t as OrgType]?.blurb[l] ?? "";
 
 const ROLE_TEXT: Record<Role, Pair> = {
+  WORKER: { en: "Worker", hi: "श्रमिक" },
   FARMER: { en: "Farmer", hi: "किसान" },
+  MANDI: { en: "Mandi officer", hi: "मंडी अधिकारी" },
+  TRADER: { en: "Trader", hi: "व्यापारी" },
   GINNER: { en: "Ginner", hi: "जिनर" },
   SPINNER: { en: "Spinner", hi: "कताई वाला" },
   WEAVER: { en: "Weaver", hi: "बुनकर" },
@@ -642,6 +663,8 @@ export const docKindLabel = (k: string, l: Locale) => DOC_TEXT[k]?.[l] ?? k;
 
 /** Display text for select options; the stored value stays in English. */
 const OPTION_HI: Record<string, string> = {
+  "Dry-sown": "सूखा कपास",
+  Irrigated: "सिंचित कपास (पीवत)",
   "Hand-picked": "हाथ से तोड़ा",
   "Machine-picked": "मशीन से तोड़ा",
   "Ring (combed)": "रिंग (कोम्ब्ड)",
@@ -690,6 +713,10 @@ const FIELD_TEXT: Record<string, { label?: Pair; help: Pair }> = {
   organic: {
     label: { en: "Organic seed", hi: "ऑर्गेनिक बीज" },
     help: { en: "Tick if the seed is certified organic (no chemical treatment).", hi: "अगर बीज प्रमाणित ऑर्गेनिक है (कोई केमिकल नहीं) तो टिक करें।" },
+  },
+  sowingMethod: {
+    label: { en: "Sowing type", hi: "बुवाई का प्रकार" },
+    help: { en: "Choose dry-sown or irrigated cotton.", hi: "सूखा या सिंचित कपास चुनें।" },
   },
   sowingDate: {
     label: { en: "Sowing date", hi: "बुवाई की तारीख" },

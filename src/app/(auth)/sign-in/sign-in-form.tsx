@@ -9,10 +9,13 @@ import { signIn } from "@/lib/auth-client";
 import { Button, Field, Input, Kicker } from "@/components/ui";
 import { OrgIcon, Logo } from "@/components/stage-icon";
 import { useLocale, useT } from "@/components/i18n-provider";
+import { MARKET_DEMOS } from "@/lib/market-demos";
 import { roleLabel } from "@/lib/i18n";
 
-const DEMO = [
+const DEMO: { email: string; role: string; org: string; type: string; suffix?: string }[] = [
+  ...MARKET_DEMOS,
   { email: "farmer@cottontrace.dev", role: "FARMER", org: "Shivam Organic Farm", type: "FARM" },
+  { email: "worker@cottontrace.dev", role: "WORKER", org: "Shivam Organic Farm", type: "FARM" },
   { email: "gin@cottontrace.dev", role: "GINNER", org: "Kadi Ginning", type: "GIN" },
   { email: "spinner@cottontrace.dev", role: "SPINNER", org: "Kovai Spinning", type: "SPINNING_MILL" },
   { email: "weaver@cottontrace.dev", role: "WEAVER", org: "Noyyal Knit", type: "WEAVING_UNIT" },

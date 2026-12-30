@@ -57,8 +57,8 @@ export function LotTag({ lot, className, compact }: { lot: LotTagData; className
           <div className="mt-auto pt-3">
             <div className="flex items-baseline justify-between gap-2">
               <div>
-                <span className="font-display text-2xl text-ink">{fmt(lot.available, 1)}</span>
-                <span className="text-xs text-muted"> / {fmt(lot.quantity, 1)} {lot.unit}</span>
+                <span className="font-display text-2xl text-ink">{fmt(lot.available, 3)}</span>
+                <span className="text-xs text-muted"> / {fmt(lot.quantity, 3)} {lot.unit}</span>
               </div>
               <span className={cn("font-mono text-[10px] font-bold uppercase tracking-wider", STATUS_TONE[lot.status])}>
                 ● {lot.status.replace("_", " ")}

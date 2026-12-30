@@ -240,13 +240,24 @@ export async function verifyChain() {
 }
 
 /** Verify that a lot's current record still matches the payload committed on-chain. */
-export async function verifyLotRecord(lot: { code: string; type: string; quantity: number; txHash: string | null }) {
+export async function verifyLotRecord(lot: { attributes?: string; code: string; type: string; quantity: number; txHash: string | null }) {
   if (!lot.txHash) return { ok: false, reason: "No ledger transaction" };
   const tx = await prisma.ledgerTx.findUnique({ where: { id: lot.txHash } });
   if (!tx || tx.status !== "VALID") return { ok: false, reason: "Transaction not found on ledger" };
   if (txHashOf(tx) !== tx.id) return { ok: false, reason: "Ledger transaction was altered" };
   const args = JSON.parse(tx.args) as Record<string, unknown>;
-  if (args.code !== lot.code || args.type !== lot.type) return { ok: false, reason: "Identity mismatch" };
-  if (Math.abs(Number(args.quantity) - lot.quantity) > 1e-6) return { ok: false, reason: "Quantity differs from ledger" };
+  const record = tx.contract === "GinningContract" && Array.isArray(args.outputs)
+    ? args.outputs.find(o => o.code === lot.code) : args;
+  if (!record || record.code !== lot.code || record.type !== lot.type) return { ok: false, reason: "Identity mismatch" };
+  if (tx.contract === "GinningContract" && lot.attributes !== undefined) {
+    try {
+      if (canonical(JSON.parse(lot.attributes)) !== canonical(record.attributes)) {
+        return { ok: false, reason: "Ginning details differ from ledger" };
+      }
+    } catch {
+      return { ok: false, reason: "Invalid ginning details" };
+    }
+  }
+  if (!Number.isFinite(record.quantity) || Math.abs(Number(record.quantity) - lot.quantity) > 1e-6) return { ok: false, reason: "Quantity differs from ledger" };
   return { ok: true, reason: "Matches ledger", blockNumber: tx.blockNumber };
 }

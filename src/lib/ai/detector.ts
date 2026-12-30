@@ -58,11 +58,12 @@ export async function detectAnomalies(): Promise<Finding[]> {
 
   // ── 1. Transformation yield (mass balance) ──────────────────────────────
   const transformed = lots.filter(
-    (l) => l.parents.length && l.parents.every((p) => p.parent.type !== l.type) && LOT_TYPES[l.type as LotType].expectedYield,
+    (l) => l.parents.length && l.parents.every((p) => p.parent.type !== l.type) && LOT_TYPES[l.type as LotType].expectedYield &&
+      !(l.type === "BALE" && l.parents.every(p => p.parent.type === "LINT")),
   );
   const ratios = new Map<string, { lot: (typeof lots)[number]; ratio: number; massIn: number; massOut: number }[]>();
   for (const l of transformed) {
-    const massIn = l.parents.reduce((s, p) => s + lotMassKg(p.parent, p.quantity), 0);
+    const massIn = l.type === "LINT" ? Number(safeJson(l.attributes).inputKg) : l.parents.reduce((s, p) => s + lotMassKg(p.parent, p.quantity), 0);
     const massOut = lotMassKg(l);
     if (!massIn) continue;
     const arr = ratios.get(l.type) ?? [];

@@ -18,11 +18,17 @@ export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>
 export type MemberUser = CurrentUser & { organization: NonNullable<CurrentUser["organization"]> };
 
 /** Require a signed-in user who has completed onboarding into an organisation. */
-export async function requireMember(): Promise<MemberUser> {
+export async function requireWorkMember(): Promise<MemberUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
   if (!user.organization) redirect("/onboarding");
   return user as MemberUser;
+}
+
+export async function requireMember(): Promise<MemberUser> {
+  const user = await requireWorkMember();
+  if (user.role === "WORKER") redirect("/worker");
+  return user;
 }
 
 export function actorOf(user: MemberUser): Actor {

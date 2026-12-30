@@ -1,3 +1,4 @@
+import { getLocale } from "@/lib/i18n-server";
 import Link from "next/link";
 import { ExternalLink, Printer, QrCode } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +11,8 @@ export const metadata = { title: "Product Passports" };
 
 export default async function PassportsPage() {
   const user = await requireMember();
+  const hi = await getLocale() === "hi";
+  const tr = (en: string, hindi: string) => hi ? hindi : en;
   const orgId = user.organization.id;
   const network = hasNetworkView(user);
   const [passports, eligible] = await Promise.all([
@@ -24,18 +27,19 @@ export default async function PassportsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader kicker="PassportContract · QR" title={<>Digital Product <em className="italic text-indigo">Passports</em></>}>
-        The QR code on the hang tag is the bridge between a physical garment and its verified journey. Consumers see an
-        approved, privacy-safe story — never supplier prices or personal data.
+      <PageHeader kicker="CottonTrace · QR" title={tr("Digital Product Passports", "डिजिटल उत्पाद पासपोर्ट")}
+        action={<ButtonLink variant="outline" href="/scan">{tr("Scan a tag", "टैग स्कैन करें")}</ButtonLink>}>
+        {tr("Shoppers can follow a garment back to the farm. Contributors choose whether to display a name. Prices and payment details stay private.",
+          "ग्राहक परिधान से खेत तक की यात्रा देख सकते हैं। योगदानकर्ता अपना नाम दिखाने का विकल्प चुनते हैं। कीमत और भुगतान का विवरण निजी रहता है।")}
       </PageHeader>
 
       {canIssue && eligible.length > 0 && (
         <Card className="border-turmeric/50 bg-turmeric-soft/50 p-5">
-          <Kicker>ready for a passport</Kicker>
+          <Kicker>{tr("Ready for a passport", "पासपोर्ट के लिए तैयार")}</Kicker>
           <div className="mt-3 flex flex-wrap gap-3">
             {eligible.map((l) => (
               <ButtonLink key={l.id} href={`/passports/new?lot=${l.code}`} variant="outline">
-                <LotIcon type={l.type} size={15} /> {l.code} · {fmt(l.quantity)} pcs
+                <LotIcon type={l.type} size={15} /> {l.code} · {fmt(l.quantity)} {tr("pcs", "नग")}
               </ButtonLink>
             ))}
           </div>
@@ -61,25 +65,26 @@ export default async function PassportsPage() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`/api/qr/${p.publicId}`} alt={`QR for ${p.publicId}`} className="size-28 shrink-0 rounded-lg bg-paper p-1.5 ring-1 ring-line" />
                   <div className="min-w-0 flex-1 space-y-2 text-sm">
-                    <div><Kicker>Passport</Kicker><div className="font-mono text-xs font-bold">{p.publicId}</div></div>
-                    <div><Kicker>Lot</Kicker><Link href={`/lots/${p.lot.code}`} className="font-mono text-xs text-indigo hover:underline">{p.lot.code}</Link></div>
+                    <div><Kicker>{tr("Passport", "पासपोर्ट")}</Kicker><div className="font-mono text-xs font-bold">{p.publicId}</div></div>
+                    <div><Kicker>{tr("Lot", "लॉट")}</Kicker><Link href={`/lots/${p.lot.code}`} className="font-mono text-xs text-indigo hover:underline">{p.lot.code}</Link></div>
                     <div className="flex gap-4">
-                      <div><Kicker>Scans</Kicker><div className="font-display text-xl">{p.scanCount}</div></div>
-                      <div><Kicker>Issued</Kicker><div className="text-xs">{dateFmt(p.createdAt)}</div></div>
+                      <div><Kicker>{tr("Views", "पृष्ठ देखा गया")}</Kicker><div className="font-display text-xl">{p.scanCount}</div></div>
+                      <div><Kicker>{tr("Issued", "जारी किया")}</Kicker><div className="text-xs">{dateFmt(p.createdAt)}</div></div>
                     </div>
                   </div>
                 </div>
-                <div className="flex gap-2 border-t border-dashed border-line px-6 py-4">
-                  <ButtonLink href={`/p/${p.publicId}`} target="_blank" className="h-9 flex-1"><ExternalLink size={14} /> Open</ButtonLink>
-                  <ButtonLink href={`/tag/${p.publicId}`} target="_blank" variant="outline" className="h-9"><Printer size={14} /> Hang tag</ButtonLink>
+                <div className="flex flex-wrap gap-2 border-t border-dashed border-line px-5 py-4">
+                  <ButtonLink href={`/p/${p.publicId}`} target="_blank" className="h-9 flex-1"><ExternalLink size={14} /> {tr("Open", "खोलें")}</ButtonLink>
+                  <ButtonLink href={`/tag/${p.publicId}`} target="_blank" variant="outline" className="h-9"><Printer size={14} /> {tr("Hang tag", "टैग")}</ButtonLink>
+                  {canIssue && p.lot.ownerId === orgId && <ButtonLink href={"/passports/new?lot=" + p.lot.code} variant="outline" className="h-9">{tr("Edit", "बदलें")}</ButtonLink>}
                 </div>
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <Empty title="No passports yet" action={canIssue && eligible[0] ? <ButtonLink href={`/passports/new?lot=${eligible[0].code}`}><QrCode size={15} /> Issue the first one</ButtonLink> : undefined}>
-          {canIssue ? "Accept a garment batch, then issue its passport here." : "Brands and garment factories issue passports for finished garments."}
+        <Empty title={tr("No passports yet", "अभी कोई पासपोर्ट नहीं है")} action={canIssue && eligible[0] ? <ButtonLink href={`/passports/new?lot=${eligible[0].code}`}><QrCode size={15} /> {tr("Issue the first one", "पासपोर्ट जारी करें")}</ButtonLink> : undefined}>
+          {canIssue ? tr("Accept a garment batch, then issue its passport here.", "तैयार परिधान बैच स्वीकार कर यहाँ पासपोर्ट जारी करें।") : tr("Brands and garment factories issue passports for finished garments.", "ब्रांड और परिधान कारखाने तैयार उत्पाद के पासपोर्ट जारी करते हैं।")}
         </Empty>
       )}
     </div>

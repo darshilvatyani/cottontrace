@@ -45,8 +45,8 @@ export default async function LotsPage({ searchParams }: { searchParams: SP }) {
         kicker="Digital identities"
         title={<>Every lot, <em className="italic text-indigo">tagged &amp; traceable</em></>}
         action={creatable.map((t) => (
-          <ButtonLink key={t} href={`/lots/new?type=${t}`} variant={t === creatable[0] ? "primary" : "outline"}>
-            <Plus size={15} /> {LOT_TYPES[t].label}
+          <ButtonLink key={t} href={t === "BALE" ? "/ginning" : `/lots/new?type=${t}`} variant={t === creatable[0] ? "primary" : "outline"}>
+            <Plus size={15} /> {t === "BALE" ? "Ginning & storage" : LOT_TYPES[t].label}
           </ButtonLink>
         ))}
       >

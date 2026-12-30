@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, ArrowLeftRight, Plus, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +16,7 @@ export const metadata = { title: "Overview" };
 export default async function Dashboard() {
   const user = await requireMember();
   const org = user.organization;
+  if (["MANDI", "TRADER"].includes(org.type)) redirect("/mandi");
   const network = hasNetworkView(user);
   const scope = network ? {} : { OR: [{ ownerId: org.id }, { creatorId: org.id }] };
   const since = msAgo(45 * 86400e3);
@@ -38,7 +40,8 @@ export default async function Dashboard() {
 
   const stockKg = myLots.filter((l) => l.unit === "kg").reduce((s, l) => s + l.available, 0);
   const stockPcs = myLots.filter((l) => l.unit === "pcs").reduce((s, l) => s + l.available, 0);
-  const stageData = LOT_ORDER.map((t) => ({ label: LOT_TYPES[t].prefix, value: byType.find((b) => b.type === t)?._count ?? 0, color: LOT_TYPES[t].color }));
+  const pipeline = LOT_ORDER.filter(t => t !== "COTTONSEED");
+  const stageData = pipeline.map((t) => ({ label: LOT_TYPES[t].prefix, value: byType.find((b) => b.type === t)?._count ?? 0, color: LOT_TYPES[t].color }));
 
   const days: { day: string; events: number }[] = [];
   for (let i = 44; i >= 0; i--) {
@@ -69,8 +72,8 @@ export default async function Dashboard() {
         </div>
         <div className="flex flex-wrap gap-2">
           {creatable.map((t) => (
-            <ButtonLink key={t} href={`/lots/new?type=${t}`} variant={t === creatable[0] ? "primary" : "outline"}>
-              <Plus size={15} /> New {LOT_TYPES[t].label.toLowerCase()}
+            <ButtonLink key={t} href={t === "BALE" ? "/ginning" : `/lots/new?type=${t}`} variant={t === creatable[0] ? "primary" : "outline"}>
+              <Plus size={15} /> {t === "BALE" ? "Ginning & storage" : "New " + LOT_TYPES[t].label.toLowerCase()}
             </ButtonLink>
           ))}
           {user.role === "AUDITOR" && <ButtonLink href="/insights"><Sparkles size={15} /> Review anomalies</ButtonLink>}
@@ -149,7 +152,7 @@ export default async function Dashboard() {
           <Card>
             <CardHeader kicker="production line" title="Seed → cloth pipeline" />
             <div className="flex gap-2 overflow-x-auto p-5 scrollbar-none">
-              {LOT_ORDER.map((t, i) => (
+              {pipeline.map((t, i) => (
                 <div key={t} className="flex items-center gap-2">
                   <div className="w-[104px] shrink-0 rounded-xl border border-line bg-paper/60 p-3 text-center">
                     <div className="mx-auto grid size-9 place-items-center rounded-full" style={{ background: `${LOT_TYPES[t].color}1c`, color: LOT_TYPES[t].color }}>
@@ -158,7 +161,7 @@ export default async function Dashboard() {
                     <div className="mt-2 font-display text-2xl">{stageData[i].value}</div>
                     <div className="text-[10.5px] leading-tight text-muted">{LOT_TYPES[t].plural}</div>
                   </div>
-                  {i < LOT_ORDER.length - 1 && <span className="font-mono text-xs text-line">──</span>}
+                  {i < pipeline.length - 1 && <span className="font-mono text-xs text-line">──</span>}
                 </div>
               ))}
             </div>

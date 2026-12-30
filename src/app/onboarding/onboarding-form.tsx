@@ -41,7 +41,7 @@ export function OnboardingForm({ orgs }: { orgs: { id: string; name: string; typ
     <div className="mt-10">
       <div className="inline-flex rounded-full border border-line bg-card p-1">
         {(["create", "join"] as const).map((m) => (
-          <button key={m} onClick={() => setMode(m)} className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", mode === m ? "bg-ink text-paper" : "text-ink-2")}>
+          <button key={m} disabled={m === "join" && !orgs.length} onClick={() => setMode(m)} className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", mode === m ? "bg-ink text-paper" : "text-ink-2")}>
             {m === "create" ? t("onb.create") : t("onb.join")}
           </button>
         ))}
@@ -85,7 +85,7 @@ export function OnboardingForm({ orgs }: { orgs: { id: string; name: string; typ
           </div>
         </div>
       ) : (
-        <Field className="mt-8 max-w-md" label={t("onb.organisation")} help={t("onb.organisationHelp")} helpLabel={t("common.help")}>
+        <Field hint={t("onb.restricted")} className="mt-8 max-w-md" label={t("onb.organisation")} help={t("onb.organisationHelp")} helpLabel={t("common.help")}>
           <Select value={orgId} onChange={(e) => setOrgId(e.target.value)}>
             {orgs.map((o) => (
               <option key={o.id} value={o.id}>{o.name} — {orgLabel(o.type, locale)} · {o.city}</option>

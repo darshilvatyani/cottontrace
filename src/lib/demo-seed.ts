@@ -1,3 +1,6 @@
+import { addPassportDemo } from "./seed-passport";
+import { addWorkDemo } from "./seed-work";
+import { addGinningDemo } from "./seed-ginning";
 /**
  * Demo dataset — "Farm A → Gin A → Spinning Mill A → Knitting A → Dye House A → Garment Factory A → Brand A"
  * Every lot, transfer and certificate is created through the real smart contracts,
@@ -6,6 +9,9 @@
  *
  *   npm run db:seed   (locally)   ·   POST /api/setup   (on Vercel)
  */
+import { MARKET_DEMOS } from "./market-demos";
+import { addDemoAuction } from "./seed-demo-auction";
+import { addMarketDemos } from "./seed-market-demos";
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { prisma } from "@/lib/prisma";
@@ -64,6 +70,18 @@ type OrgKey = (typeof ORGS)[number]["key"];
 
 async function reset() {
   // Children first
+  await prisma.workEntry.deleteMany();
+  await prisma.worker.deleteMany();
+  await prisma.paymentEntry.deleteMany();
+  await prisma.settlement.deleteMany();
+  await prisma.cashPolicy.deleteMany();
+  await prisma.auctionNote.deleteMany();
+  await prisma.auctionBid.deleteMany();
+  await prisma.auction.deleteMany();
+  await prisma.auctionRate.deleteMany();
+  await prisma.committeeSeat.deleteMany();
+  await prisma.mandiArrival.deleteMany();
+  await prisma.mandiLicence.deleteMany();
   await prisma.passport.deleteMany();
   await prisma.anomaly.deleteMany();
   await prisma.sensorReading.deleteMany();
@@ -137,7 +155,8 @@ export async function seedDemo(log: (msg: string) => void = console.log) {
   }
 
   log("⛓  Genesis block…");
-  await ensureGenesis(ORGS.map((o) => o.msp), D(90));
+  await addMarketDemos(PASSWORD, D(90));
+  await ensureGenesis([...ORGS, ...MARKET_DEMOS].map((o) => o.msp), D(90));
 
   // ── Fields ────────────────────────────────────────────────────────────
   const fieldA1 = await prisma.field.create({ data: { code: "F-A1", name: "North Plot", areaHa: 4.2, soilType: "Black cotton soil (Vertisol)", irrigation: "Drip", lat: 22.268, lng: 70.765, orgId: org.FARM_A.id } });
@@ -256,9 +275,9 @@ export async function seedDemo(log: (msg: string) => void = console.log) {
     type: "BALE", name: "Organic lint — press run 14", quantity: 3535,
     inputs: [{ lotId: hrv1.id, quantity: 6100 }, { lotId: hrv2.id, quantity: 4000 }],
     attributes: { grade: "Shankar-6", staple: 29.5, micronaire: 4.1, strength: 29.8, moisture: 7.6, baleCount: 21 },
-  }, { at: D(20, 15) })).result;
+  }, { at: D(20, 15), legacyBundle: true })).result;
   await bindDevice("ESP-GIN-003", bale1.id);
-  await quiet(createLot(actor.GIN, { type: "BALE", name: "Over-declared press run", quantity: 5000, inputs: [{ lotId: r3.lotId, quantity: 9000 }], attributes: { grade: "S-6" } }, { at: D(19, 9) }));
+  await quiet(createLot(actor.GIN, { type: "BALE", name: "Over-declared press run", quantity: 5000, inputs: [{ lotId: r3.lotId, quantity: 9000 }], attributes: { grade: "S-6" } }, { at: D(19, 9), legacyBundle: true }));
   await recordEvent(actor.GIN, { lotId: bale1.id, type: "QUALITY_TEST", title: "HVI test — all bales passed", data: { uhml: 29.5, mic: 4.1, strength: 29.8, sfi: 8.2 } }, { at: D(19, 11) });
   await doc(actor.GIN, bale1.id, "HVI_Lab_Report_press_run_14.txt", "LAB_REPORT", `HVI LAB REPORT\nPress run 14 — 21 bales\nUHML 29.5 mm | Mic 4.1 | Str 29.8 g/tex | SFI 8.2 | Rd 78 | +b 8.9\nResult: PASS\n`, D(19, 12));
   // planted: outturn far above physical norm & no quality test
@@ -266,7 +285,7 @@ export async function seedDemo(log: (msg: string) => void = console.log) {
     type: "BALE", name: "Conventional lint — press run 15", quantity: 3870,
     inputs: [{ lotId: r3.lotId, quantity: 9000 }],
     attributes: { grade: "J-34", staple: 27, micronaire: 4.6, strength: 27.1, moisture: 8.4, baleCount: 23 },
-  }, { at: D(19, 16) })).result;
+  }, { at: D(19, 16), legacyBundle: true })).result;
 
   log("🧵 Spinning…");
   const t4 = (await transferLot(actor.GIN, { lotId: bale1.id, toOrgId: org.SPIN.id, quantity: 3535 }, { at: D(18, 9) })).result;
@@ -359,6 +378,11 @@ export async function seedDemo(log: (msg: string) => void = console.log) {
       data: { status: "CONFIRMED", reviewNote: "Certificate belongs to Farm A. Farm B notified; organic claim withdrawn.", reviewedById: actor.AUDIT.userId, reviewedAt: D(1) },
     });
 
+  await addDemoAuction();
+  await addDemoAuction("weigh");
+  await addGinningDemo();
+  await addWorkDemo(PASSWORD);
+  await addPassportDemo();
   const blocks = await prisma.block.count();
   log(`\n✅ Seeded ${blocks} blocks, ${await prisma.lot.count()} lots, ${scan.total} anomalies.`);
   log(`   Sign in with any demo account — password: ${PASSWORD}`);

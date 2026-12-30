@@ -11,7 +11,7 @@ export const metadata = { title: "Issue passport" };
 
 export default async function NewPassportPage({ searchParams }: { searchParams: Promise<{ lot?: string }> }) {
   const user = await requireMember();
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const { lot: code } = await searchParams;
   if (!code) notFound();
   const lot = await prisma.lot.findUnique({ where: { code }, include: { passport: true, owner: true } });
@@ -23,7 +23,7 @@ export default async function NewPassportPage({ searchParams }: { searchParams: 
   const dye = lots.find((l) => l.type === "DYED_FABRIC");
   const dyeAttrs = dye ? safeJson<Record<string, string>>(dye.attributes) : {};
   const attrs = safeJson<Record<string, string>>(lot.attributes);
-  const farm = lots.find((l) => l.type === "HARVEST_LOT");
+  const hi = locale === "hi";
   const p = lot.passport;
 
   return (
@@ -43,9 +43,9 @@ export default async function NewPassportPage({ searchParams }: { searchParams: 
           colorName: p?.colorName ?? dyeAttrs.shade ?? "Natural",
           colorHex: p?.colorHex ?? dyeAttrs.shadeHex ?? "#e9e2d2",
           sizes: p?.sizes ?? attrs.sizes ?? "S – XL",
-          description: p?.description ?? `Made from cotton grown in ${farm?.owner.city ?? "India"} and traced through every stage of production.`,
+          description: p?.description ?? (hi ? "कपास की यात्रा और कारीगरों का योगदान देखें।" : "Explore the cotton journey and the people involved."),
           care: p ? safeJson<string[]>(p.care, []) : ["Machine wash cold", "Line dry in shade", "Do not bleach"],
-          endOfLife: p?.endOfLife ?? "100% cotton — return to a textile recycling point or compost after removing labels.",
+          endOfLife: p?.endOfLife ?? (hi ? "स्थानीय कपड़ा पुनर्चक्रण केंद्र से संपर्क करें।" : "Check local textile reuse and recycling options."),
         }}
       />
     </div>

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 // Optimistic check only — every page and action re-validates the session on the server.
-const PROTECTED = ["/dashboard", "/lots", "/transfers", "/ledger", "/documents", "/iot", "/insights", "/map", "/passports", "/network", "/onboarding"];
+const PROTECTED = ["/work", "/worker", "/ginning", "/inventory", "/settlements", "/auctions", "/mandi", "/dashboard", "/lots", "/transfers", "/ledger", "/documents", "/iot", "/insights", "/map", "/passports", "/network", "/onboarding"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

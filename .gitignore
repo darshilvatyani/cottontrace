@@ -49,6 +49,22 @@ next-env.d.ts
 /storage/documents/*
 !/storage/documents/.gitkeep
 
-# AI agent instructions
+# Local AI assistant instructions, settings and chat history
 AGENTS.md
 CLAUDE.md
+AGENTS.override.md
+GEMINI.md
+.claude/
+.codex/
+.agents/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.aider*
+.github/copilot-instructions.md
+.github/instructions/*.instructions.md
+.github/prompts/*.prompt.md
+.chatgpt/
+.continue/
+*.chatmode.md

@@ -73,7 +73,7 @@ export function GenealogyGraph({ nodes, edges, currentId }: { nodes: GNode[]; ed
               <path d={`M${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`} fill="none" stroke={color} strokeOpacity={0.28} strokeWidth={2 + (e.massKg / maxMass) * 14} strokeLinecap="round" />
               <path d={`M${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`} fill="none" stroke={color} strokeWidth={1.4} className="thread-flow" />
               <text x={mid} y={(y1 + y2) / 2 - 6} textAnchor="middle" className="fill-muted font-mono text-[9.5px]">
-                {fmt(e.quantity, 1)}
+                {fmt(e.quantity, 3)}
               </text>
             </g>
           );
@@ -108,7 +108,7 @@ export function GenealogyGraph({ nodes, edges, currentId }: { nodes: GNode[]; ed
                 {n.code}
               </text>
               <text x={30} y={56} className="text-[10.5px]" fill={current ? "#f3ede2aa" : "#857d6e"}>
-                {fmt(n.quantity, 1)} {n.unit} · {n.owner.length > 14 ? `${n.owner.slice(0, 13)}…` : n.owner}
+                {fmt(n.quantity, 3)} {n.unit} · {n.owner.length > 14 ? `${n.owner.slice(0, 13)}…` : n.owner}
               </text>
             </g>
           );

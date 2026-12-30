@@ -1,3 +1,8 @@
+import { z } from "zod";
+import { marketDate } from "../mandi";
+import { purchaseMarket, requireProcessor, splitCodeFor, splitLot } from "./stock";
+import { auctionEstimate } from "../auction";
+import { committedKg } from "./reservations";
 /**
  * Chaincode for the cotton channel. Every state-changing operation in the
  * platform goes through one of these functions, which enforce the business
@@ -16,7 +21,7 @@ import {
   type OrgType,
   type Role,
 } from "@/lib/domain";
-import { invoke, require_, type Db } from "./ledger";
+import { canonical, invoke, require_, sha256, type Db } from "./ledger";
 
 export type Actor = {
   userId?: string | null;
@@ -29,7 +34,7 @@ export type Actor = {
 const EPS = 1e-6;
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-async function nextLotCode(db: Db, type: LotType, at: Date) {
+export async function nextLotCode(db: Db, type: LotType, at: Date) {
   const def = LOT_TYPES[type];
   const year = at.getFullYear();
   let n = (await db.lot.count({ where: { type } })) + 1;
@@ -52,7 +57,7 @@ export type CreateLotInput = {
   inputs: { lotId: string; quantity: number }[];
 };
 
-export async function createLot(actor: Actor, input: CreateLotInput, opts: { at?: Date } = {}) {
+export async function createLot(actor: Actor, input: CreateLotInput, opts: { at?: Date; legacyBundle?: boolean } = {}) {
   const def = LOT_TYPES[input.type];
   return invoke(
     {
@@ -64,6 +69,14 @@ export async function createLot(actor: Actor, input: CreateLotInput, opts: { at?
     },
     async (db) => {
       require_(def, `Unknown lot type "${input.type}"`);
+      if (input.type === "SEED_LOT") {
+        const { sowingMethod, sowingDate } = input.attributes;
+        require_(!sowingMethod || sowingMethod === "Dry-sown" || sowingMethod === "Irrigated", "Choose a valid sowing type");
+        require_(!sowingDate || (typeof sowingDate === "string" && z.iso.date().safeParse(sowingDate).success && sowingDate <= marketDate()), "Choose a valid sowing date up to today");
+      }
+      // Dated seed fixtures retain the original bundled bale records.
+      const legacyBale = input.type === "BALE" && opts.legacyBundle === true && !!opts.at;
+      require_(def.org !== "GIN" || legacyBale, "Use Ginning & storage to separate cotton and press individual bales");
       require_(
         def.org === actor.orgType,
         `${ORG_TYPES[actor.orgType]?.label ?? actor.orgType} is not authorised to create a ${def.label}`,
@@ -87,19 +100,27 @@ export async function createLot(actor: Actor, input: CreateLotInput, opts: { at?
       const ids = new Set<string>();
       const sources: { src: NonNullable<Awaited<ReturnType<typeof db.lot.findUnique>>>; qty: number }[] = [];
       let inputMass = 0;
+      // Draws and dispatches contend for the same balance. Lock in a stable order.
+      for (const id of [...new Set(input.inputs.map(i => i.lotId))].sort()) {
+        await db.$queryRaw`SELECT id FROM "Lot" WHERE id = ${id} FOR UPDATE`;
+      }
       for (const i of input.inputs) {
         require_(!ids.has(i.lotId), "The same input lot was listed twice");
         ids.add(i.lotId);
-        const src = await db.lot.findUnique({ where: { id: i.lotId } });
+        const src = await db.lot.findUnique({ where: { id: i.lotId }, include: { purchase: purchaseMarket } });
         require_(src, "Input lot does not exist");
         require_(src.ownerId === actor.orgId, `Input ${src.code} is not owned by your organisation`);
         require_(src.status === "ACTIVE", `Input ${src.code} is ${src.status.toLowerCase().replace("_", " ")}`);
-        require_(def.inputs.includes(src.type as LotType), `${LOT_TYPES[src.type as LotType]?.label} cannot be converted into ${def.label}`);
+        require_(legacyBale ? src.type === "HARVEST_LOT" : def.inputs.includes(src.type as LotType), `${LOT_TYPES[src.type as LotType]?.label} cannot be converted into ${def.label}`);
         require_(i.quantity > 0, `Quantity drawn from ${src.code} must be positive`);
         require_(
           i.quantity <= src.available + EPS,
           `Cannot draw ${i.quantity} ${src.unit} from ${src.code}; only ${round(src.available)} ${src.unit} available`,
         );
+        if (src.purchase) {
+          require_(round(i.quantity) === i.quantity, "Use whole grams for purchased cotton");
+          await requireProcessor(db, src.purchase.auction.arrival.mandiId, actor.orgId);
+        }
         inputMass += lotMassKg(src, i.quantity);
         sources.push({ src, qty: i.quantity });
       }
@@ -158,8 +179,8 @@ export async function createLot(actor: Actor, input: CreateLotInput, opts: { at?
           await db.traceEvent.create({
             data: {
               lotId: lot.id,
-              type: def.verb,
-              title: `${EVENT_LABEL[def.verb]} · ${lot.name}`,
+              type: legacyBale ? "GINNED" : def.verb,
+              title: `${EVENT_LABEL[legacyBale ? "GINNED" : def.verb]} · ${lot.name}`,
               data: JSON.stringify({ quantity: input.quantity, unit: def.unit, inputs: args.inputs, massIn: round(inputMass), massOut: round(outputMass) }),
               orgId: actor.orgId,
               userId: actor.userId ?? null,
@@ -178,7 +199,7 @@ export async function createLot(actor: Actor, input: CreateLotInput, opts: { at?
 
 export async function transferLot(
   actor: Actor,
-  input: { lotId: string; toOrgId: string; quantity: number; note?: string },
+  input: { lotId: string; toOrgId: string; quantity: number; note?: string; resalePaise?: number; expectedAvailable?: number },
   opts: { at?: Date } = {},
 ) {
   return invoke(
@@ -186,11 +207,12 @@ export async function transferLot(
       contract: "TransferContract",
       fn: "initiateTransfer",
       msp: actor.msp,
-      intent: input,
+      intent: { lotId: input.lotId, toOrgId: input.toOrgId, quantity: input.quantity },
       at: opts.at,
     },
     async (db) => {
-      const lot = await db.lot.findUnique({ where: { id: input.lotId } });
+      await db.$queryRaw`SELECT id FROM "Lot" WHERE id = ${input.lotId} FOR UPDATE`;
+      const lot = await db.lot.findUnique({ where: { id: input.lotId }, include: { purchase: purchaseMarket } });
       require_(lot, "Lot does not exist — it cannot be transferred");
       require_(lot.ownerId === actor.orgId, `${lot.code} is not owned by your organisation`);
       require_(lot.status === "ACTIVE", `${lot.code} is ${lot.status.toLowerCase().replace("_", " ")} and cannot be transferred`);
@@ -199,6 +221,14 @@ export async function transferLot(
         input.quantity <= lot.available + EPS,
         `Transfer of ${input.quantity} ${lot.unit} exceeds the ${round(lot.available)} ${lot.unit} available in ${lot.code}`,
       );
+      if (lot.type === "BALE" && safeJson(lot.attributes).individual) {
+        require_(input.quantity === lot.available && input.quantity === lot.quantity, "Dispatch an individual bale in full");
+      }
+      if (lot.type === "HARVEST_LOT") {
+        require_(round(input.quantity) === input.quantity, "Use whole grams for cotton transfers");
+        const reserved = await committedKg(db, lot.id, "listed");
+        require_(input.quantity <= lot.available - reserved + EPS, "This quantity is committed to a mandi auction");
+      }
       const to = await db.organization.findUnique({ where: { id: input.toOrgId } });
       require_(to, "Receiving organisation does not exist");
       require_(to.id !== actor.orgId, "Cannot transfer a lot to your own organisation");
@@ -208,8 +238,21 @@ export async function transferLot(
         `A ${ORG_TYPES[to.type as OrgType]?.label ?? to.type} cannot receive a ${LOT_TYPES[lot.type as LotType].label}`,
       );
 
+      if (lot.purchase) {
+        require_(input.expectedAvailable === undefined || lot.available === input.expectedAvailable,
+          "Stock changed. Refresh inventory and check the remaining weight");
+        require_(actor.orgType === "TRADER" || actor.orgType === "GIN", "Only the purchasing organisation can dispatch");
+        await requireProcessor(db, lot.purchase.auction.arrival.mandiId, to.id);
+        const price = input.resalePaise;
+        require_(price && Number.isInteger(price) && price > 0 && price <= 999999999 &&
+          auctionEstimate(input.quantity, price, 0).farmer > 0, "Enter a positive resale price per quintal");
+      } else {
+        require_(input.resalePaise === undefined, "Only purchased stock can be resold");
+      }
+
       return {
-        args: { lot: lot.code, from: actor.msp, to: to.mspId, quantity: input.quantity },
+        args: { lot: lot.code, from: actor.msp, to: to.mspId, quantity: input.quantity,
+          ...(lot.purchase && { terms: sha256(JSON.stringify([lot.id, to.id, input.quantity, input.resalePaise, input.note])) }) },
         lotCode: lot.code,
         apply: async (txHash, at) => {
           const transfer = await db.transfer.create({
@@ -219,6 +262,7 @@ export async function transferLot(
               toOrgId: to.id,
               quantity: input.quantity,
               note: input.note ?? null,
+              resalePaise: input.resalePaise,
               createdById: actor.userId ?? null,
               txHash,
               createdAt: at,
@@ -257,20 +301,23 @@ export async function respondTransfer(
   return invoke(
     { contract: "TransferContract", fn, msp: actor.msp, intent: input, at: opts.at },
     async (db) => {
-      const t = await db.transfer.findUnique({ where: { id: input.transferId }, include: { lot: true, fromOrg: true, toOrg: true } });
+      require_(["ACCEPT", "REJECT", "CANCEL"].includes(input.action), "Invalid transfer response");
+      await db.$queryRaw`SELECT id FROM "Transfer" WHERE id = ${input.transferId} FOR UPDATE`;
+      const t = await db.transfer.findUnique({ where: { id: input.transferId }, include: { fromOrg: true, toOrg: true } });
       require_(t, "Transfer does not exist");
       require_(t.status === "PENDING", `Transfer is already ${t.status.toLowerCase()}`);
       if (input.action === "CANCEL") require_(t.fromOrgId === actor.orgId, "Only the sender can cancel this transfer");
       else require_(t.toOrgId === actor.orgId, "Only the receiving organisation can respond to this transfer");
 
-      const lot = t.lot;
-      const whole = input.action === "ACCEPT" && Math.abs(t.quantity - lot.quantity) <= EPS && lot.available <= EPS;
-      let splitCode: string | null = null;
-      if (input.action === "ACCEPT" && !whole) {
-        const n = (await db.lotLink.count({ where: { parentId: lot.id } })) + 1;
-        splitCode = `${lot.code}-S${n}`;
-        while (await db.lot.findUnique({ where: { code: splitCode } })) splitCode = `${splitCode}x`;
+      await db.$queryRaw`SELECT id FROM "Lot" WHERE id = ${t.lotId} FOR UPDATE`;
+      const lot = await db.lot.findUniqueOrThrow({ where: { id: t.lotId }, include: { purchase: purchaseMarket } });
+      require_(lot.ownerId === t.fromOrgId, "Dispatch owner changed");
+      if (input.action === "ACCEPT" && lot.purchase) {
+        await requireProcessor(db, lot.purchase.auction.arrival.mandiId, actor.orgId);
       }
+      // Keep the purchased lot and its history with the trader even after a full dispatch.
+      const whole = !lot.purchase && Math.abs(t.quantity - lot.quantity) <= EPS && lot.available <= EPS;
+      const splitCode = input.action === "ACCEPT" && !whole ? await splitCodeFor(db, lot) : null;
 
       const args: Record<string, unknown> = {
         transfer: t.id,
@@ -315,38 +362,11 @@ export async function respondTransfer(
               data: { ownerId: t.toOrgId, available: lot.quantity, status: "ACTIVE" },
             });
           } else {
-            const child = await db.lot.create({
-              data: {
-                code: splitCode!,
-                type: lot.type,
-                name: lot.name,
-                quantity: t.quantity,
-                available: t.quantity,
-                unit: lot.unit,
-                attributes: lot.attributes,
-                season: lot.season,
-                fieldId: lot.fieldId,
-                certified: lot.certified,
-                ownerId: t.toOrgId,
-                creatorId: lot.creatorId,
-                createdById: lot.createdById,
-                txHash,
-                createdAt: at,
-              },
-            });
-            await db.lotLink.create({ data: { parentId: lot.id, childId: child.id, quantity: t.quantity, createdAt: at } });
-            if (lot.available <= EPS) await db.lot.update({ where: { id: lot.id }, data: { status: "CONSUMED" } });
-            await db.traceEvent.create({
-              data: {
-                lotId: lot.id,
-                type: "SPLIT",
-                title: `Split ${t.quantity} ${lot.unit} into ${splitCode}`,
-                data: JSON.stringify({ child: splitCode }),
-                orgId: t.fromOrgId,
-                txHash,
-                occurredAt: at,
-              },
-            });
+            const child = await splitLot(db, lot, splitCode!, t.toOrgId, t.quantity, txHash, at);
+            if (lot.available <= EPS) {
+              const pending = await db.transfer.count({ where: { lotId: lot.id, status: "PENDING", id: { not: t.id } } });
+              await db.lot.update({ where: { id: lot.id }, data: { status: pending ? "IN_TRANSIT" : "CONSUMED" } });
+            }
             resultId = child.id;
           }
           await db.transfer.update({ where: { id: t.id }, data: { status: "ACCEPTED", respondedAt: at, resultLotId: resultId } });
@@ -540,6 +560,11 @@ export type PassportInput = {
   endOfLife: string;
 };
 
+export function passportDigest(input: Omit<PassportInput, "lotId">) {
+  const { productName, style, colorName, colorHex, sizes, description, care, endOfLife } = input;
+  return sha256(canonical({ productName: productName.trim(), style, colorName, colorHex, sizes, description, care, endOfLife }));
+}
+
 export async function publishPassport(actor: Actor, input: PassportInput, opts: { at?: Date; publicId?: string } = {}) {
   return invoke(
     { contract: "PassportContract", fn: "publishPassport", msp: actor.msp, intent: { lotId: input.lotId }, at: opts.at },
@@ -553,7 +578,7 @@ export async function publishPassport(actor: Actor, input: PassportInput, opts: 
       const publicId =
         lot.passport?.publicId ?? opts.publicId ?? `DPP-${lot.code.split("-").slice(-1)[0]}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       return {
-        args: { lot: lot.code, passport: publicId, product: input.productName, brand: actor.msp },
+        args: { lot: lot.code, passport: publicId, product: input.productName.trim(), brand: actor.msp, digest: passportDigest(input) },
         lotCode: lot.code,
         apply: async (txHash, at) => {
           const data = {

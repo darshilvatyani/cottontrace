@@ -1,3 +1,6 @@
+import { rs } from "@/lib/settlement";
+import { auctionEstimate } from "@/lib/auction";
+import { RefreshAuctions } from "../auctions/refresh";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireMember } from "@/lib/session";
@@ -29,9 +32,13 @@ export default async function TransfersPage() {
     }),
   ]);
 
+  const received = await prisma.lot.findMany({ where: { id: { in: history.flatMap(h => h.resultLotId ? [h.resultLotId] : []) } },
+    select: { id: true, code: true } });
+  const codes = new Map(received.map(l => [l.id, l.code]));
+
   return (
     <div className="space-y-10">
-      <PageHeader kicker="TransferContract" title={<>{t("tr.titlePre")} <em className="italic text-indigo">{t("tr.titleEm")}</em> {t("tr.titlePost")}</>}>
+      <PageHeader action={<RefreshAuctions />} kicker="TransferContract" title={<>{t("tr.titlePre")} <em className="italic text-indigo">{t("tr.titleEm")}</em> {t("tr.titlePost")}</>}>
         {t("tr.intro")}
       </PageHeader>
 
@@ -84,12 +91,13 @@ export default async function TransfersPage() {
                 {history.map((h) => (
                   <tr key={h.id} className="hover:bg-paper/50">
                     <td className="px-5 py-3">
-                      <Link href={`/lots/${h.lot.code}`} className="flex items-center gap-2 font-mono text-xs font-bold hover:text-indigo">
-                        <LotIcon type={h.lot.type} size={16} style={{ color: LOT_TYPES[h.lot.type as LotType].color }} /> {h.lot.code}
+                      <Link href={`/lots/${codes.get(h.resultLotId ?? "") ?? h.lot.code}`} className="flex items-center gap-2 font-mono text-xs font-bold hover:text-indigo">
+                        <LotIcon type={h.lot.type} size={16} style={{ color: LOT_TYPES[h.lot.type as LotType].color }} /> {codes.get(h.resultLotId ?? "") ?? h.lot.code}
                       </Link>
                     </td>
                     <td className="px-3 py-3 text-ink-2">{h.fromOrg.name} <span className="text-muted">→</span> {h.toOrg.name}</td>
-                    <td className="px-3 py-3 text-right font-mono">{fmt(h.quantity, 1)} {h.lot.unit}</td>
+                    <td className="px-3 py-3 text-right font-mono">{fmt(h.quantity, 3)} {h.lot.unit}
+                      {h.resalePaise && <div className="text-xs text-muted">{rs(auctionEstimate(h.quantity, h.resalePaise, 0).farmer)}</div>}</td>
                     <td className="px-3 py-3"><Badge tone={TONE[h.status as keyof typeof TONE]}>{t(`tr.status.${h.status as keyof typeof TONE}`)}</Badge></td>
                     <td className="px-3 py-3 text-muted">{dateFmt(h.createdAt)}</td>
                     <td className="px-5 py-3"><Hash value={h.txHash} n={6} /></td>
@@ -126,7 +134,7 @@ function Waybill({ w, t, direction }: { w: T; t: TFunc; direction: "in" | "out" 
             <div className="truncate text-sm text-ink-2">{w.lot.name}</div>
           </div>
           <div className="text-right">
-            <div className="font-display text-3xl leading-none">{fmt(w.quantity, 1)}</div>
+            <div className="font-display text-3xl leading-none">{fmt(w.quantity, 3)}</div>
             <div className="text-xs text-muted">{w.lot.unit} · {whole ? t("tr.whole") : t("tr.partial")}</div>
           </div>
         </div>
@@ -141,6 +149,10 @@ function Waybill({ w, t, direction }: { w: T; t: TFunc; direction: "in" | "out" 
             <OrgIcon type={w.toOrg.type} size={16} className="shrink-0 text-muted" />
           </div>
         </div>
+        {w.resalePaise && <div className="mt-3 flex flex-wrap justify-between gap-2 rounded-lg bg-paper-2 px-3 py-2 text-sm">
+          <span>{rs(w.resalePaise)} / 100 kg</span>
+          <strong>{rs(auctionEstimate(w.quantity, w.resalePaise, 0).farmer)}</strong>
+        </div>}
         {w.note && <div className="mt-3 rounded-lg bg-paper-2 px-3 py-2 text-xs text-ink-2">“{w.note}”</div>}
         <div className="mt-5 flex items-center justify-between gap-3">
           <Hash value={w.txHash} />

@@ -21,8 +21,7 @@ export async function getLineage(lotId: string, dir: "up" | "down" | "both" = "b
 
   const walk = async (direction: "up" | "down") => {
     let frontier = [lotId];
-    let depth = 0;
-    while (frontier.length && depth < 20) {
+    while (frontier.length) {
       const links = await prisma.lotLink.findMany({
         where: direction === "up" ? { childId: { in: frontier } } : { parentId: { in: frontier } },
       });
@@ -36,7 +35,6 @@ export async function getLineage(lotId: string, dir: "up" | "down" | "both" = "b
         }
       }
       frontier = next;
-      depth++;
     }
   };
 
@@ -72,24 +70,34 @@ export async function getJourney(lotId: string) {
   const byId = new Map(lots.map((l) => [l.id, l]));
   const target = byId.get(lotId)!;
 
-  // Share of each upstream lot that ended up in the target (mass-flow allocation).
-  // Children are always created after their parents, so walk newest → oldest.
+  // Process every child before its parents, even when a blend and a split share a timestamp.
+  const parents = new Map<string, LineageEdge[]>();
+  const remaining = new Map<string, number>();
+  for (const edge of edges) {
+    parents.set(edge.to, [...(parents.get(edge.to) ?? []), edge]);
+    remaining.set(edge.from, (remaining.get(edge.from) ?? 0) + 1);
+  }
+  const ordered = lots.filter(l => !remaining.has(l.id));
   const share = new Map<string, number>([[lotId, 1]]);
-  for (const l of [...lots].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())) {
-    const f = share.get(l.id) ?? 0;
-    for (const e of edges.filter((e) => e.to === l.id)) {
-      const p = byId.get(e.from);
-      if (!p) continue;
-      share.set(p.id, (share.get(p.id) ?? 0) + (f * e.quantity) / p.quantity);
+  for (const child of ordered) {
+    for (const edge of parents.get(child.id) ?? []) {
+      const parent = byId.get(edge.from)!;
+      const amount = (share.get(child.id) ?? 0) * edge.quantity / parent.quantity;
+      share.set(parent.id, (share.get(parent.id) ?? 0) + amount);
+      const pending = remaining.get(parent.id)! - 1;
+      remaining.set(parent.id, pending);
+      if (!pending) ordered.push(parent);
     }
   }
+  const acyclic = ordered.length === lots.length;
+  if (acyclic) lots.splice(0, lots.length, ...ordered.reverse());
   const shareOf = (id: string) => Math.min(1, share.get(id) ?? 0);
 
-  const [events, documents, readings] = await Promise.all([
+  const [events, documents, readings, transfers, purchases] = await Promise.all([
     prisma.traceEvent.findMany({
       where: { lotId: { in: ids } },
-      include: { org: true },
-      orderBy: { occurredAt: "asc" },
+      include: { org: true, work: { select: { workerId: true, recordedById: true, worker: { select: { accountId: true } } } } },
+      orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
     }),
     prisma.document.findMany({ where: { lotId: { in: ids } }, include: { org: true }, orderBy: { createdAt: "asc" } }),
     prisma.sensorReading.groupBy({
@@ -97,15 +105,29 @@ export async function getJourney(lotId: string) {
       where: { lotId: { in: ids }, valid: true },
       _sum: { value: true },
     }),
+    // A shipment to a sibling purchase is not part of this product.
+    prisma.transfer.findMany({
+      where: { status: "ACCEPTED", lotId: { in: ids }, resultLotId: { in: ids } },
+      select: { id: true, fromOrg: true, toOrg: true, lotId: true, resultLotId: true, respondedAt: true, quantity: true },
+      orderBy: { respondedAt: "asc" },
+    }),
+    prisma.settlement.findMany({
+      where: { stockLotId: { in: ids }, receivedAt: { not: null } },
+      select: { stockLotId: true, auctionId: true, auction: { select: {
+        arrival: { select: { mandi: true, farmId: true, lotId: true } },
+        winningBid: { select: { licence: { select: { applicantId: true } } } },
+      } } },
+    }),
   ]);
 
   // Organisations touched, in stage order
   const orgs: { id: string; name: string; type: string; city: string; state: string; lat: number; lng: number; certifications: string[] }[] = [];
-  for (const l of lots) {
-    for (const o of [l.creator, l.owner]) {
-      if (!orgs.find((x) => x.id === o.id))
-        orgs.push({ id: o.id, name: o.name, type: o.type, city: o.city, state: o.state, lat: o.lat, lng: o.lng, certifications: safeJson<string[]>(o.certifications, []) });
-    }
+  const stops = lots.flatMap(l => [l.creator,
+    ...purchases.filter(p => p.stockLotId === l.id).map(p => p.auction.arrival.mandi),
+    ...transfers.filter(t => t.resultLotId === l.id).flatMap(t => [t.fromOrg, t.toOrg]), l.owner]);
+  for (const o of stops) {
+    if (!orgs.some(x => x.id === o.id)) orgs.push({ id: o.id, name: o.name, type: o.type,
+      city: o.city, state: o.state, lat: o.lat, lng: o.lng, certifications: safeJson<string[]>(o.certifications, []) });
   }
 
   // Transport legs between organisations (mass allocated to this product)
@@ -118,18 +140,13 @@ export async function getJourney(lotId: string) {
     if (existing) existing.kg += kg;
     else legs.push({ from, to, km: haversineKm(from, to) * 1.25, kg }); // 1.25 = road-distance factor
   };
-  for (const e of edges) {
-    const p = byId.get(e.from);
-    const c = byId.get(e.to);
-    if (!p || !c) continue;
-    // Material physically moves from where the parent was made to where the child is made
-    addLeg(p.creatorId, c.creatorId, lotMassKg(p, e.quantity) * shareOf(c.id));
+  for (const t of transfers) {
+    const result = byId.get(t.resultLotId!)!;
+    const kg = lotMassKg(result, t.quantity) * shareOf(result.id);
+    const market = purchases.find(p => p.stockLotId === result.id)?.auction.arrival.mandi;
+    if (market) addLeg(t.fromOrg.id, market.id, kg);
+    addLeg(market?.id ?? t.fromOrg.id, t.toOrg.id, kg);
   }
-  if (target.ownerId !== target.creatorId) addLeg(target.creatorId, target.ownerId, lotMassKg(target));
-  legs.sort((a, b) => {
-    const order = (t: string) => ["FARM", "GIN", "SPINNING_MILL", "WEAVING_UNIT", "DYEING_UNIT", "GARMENT_FACTORY", "BRAND"].indexOf(t);
-    return order(a.from.type) - order(b.from.type);
-  });
 
   // Sustainability indicators
   let waterL = 0;
@@ -144,6 +161,7 @@ export async function getJourney(lotId: string) {
   for (const l of lots) {
     const a = safeJson<Record<string, unknown>>(l.attributes);
     const f = shareOf(l.id);
+    if (parents.get(l.id)?.some(e => byId.get(e.from)?.type === l.type)) continue;
     if (l.type === "DYED_FABRIC") {
       waterL += (Number(a.waterL) || 0) * f;
       energyKwh += (Number(a.energyKwh) || 0) * f;
@@ -164,6 +182,7 @@ export async function getJourney(lotId: string) {
 
   return {
     target,
+    acyclic, transfers, purchases,
     lots,
     edges,
     events,
